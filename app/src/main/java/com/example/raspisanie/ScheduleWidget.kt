@@ -1,0 +1,347 @@
+package com.example.raspisanie
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.view.View
+import android.widget.RemoteViews
+import java.util.Calendar
+
+class ScheduleWidget : AppWidgetProvider() {
+
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        val views = build(context)
+        for (id in appWidgetIds) {
+            appWidgetManager.updateAppWidget(id, views)
+        }
+        scheduleNext(context)
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        when (intent.action) {
+            ACTION_PREV -> {
+                move(context, -1)
+                refreshAll(context)
+            }
+            ACTION_NEXT -> {
+                move(context, 1)
+                refreshAll(context)
+            }
+            ACTION_TOGGLE -> {
+                toggle(context)
+                refreshAll(context)
+            }
+            ACTION_TICK,
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED -> refreshAll(context)
+        }
+    }
+
+    override fun onEnabled(context: Context) {
+        scheduleNext(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        am.cancel(tickIntent(context))
+    }
+
+    private class Slot(val offset: Int, val l: Lesson)
+    private class State(val offset: Int, val listMode: Boolean)
+
+    companion object {
+        const val ACTION_TICK = "com.example.raspisanie.TICK"
+        const val ACTION_PREV = "com.example.raspisanie.PREV"
+        const val ACTION_NEXT = "com.example.raspisanie.NEXT"
+        const val ACTION_TOGGLE = "com.example.raspisanie.TOGGLE"
+
+        private val DAY_ACC = arrayOf("воскресенье", "понедельник", "вторник", "среду", "четверг", "пятницу", "субботу")
+        private val DAYS_SHORT = arrayOf("Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб")
+        private val MONTHS = arrayOf(
+            "января", "февраля", "марта", "апреля", "мая", "июня",
+            "июля", "августа", "сентября", "октября", "ноября", "декабря"
+        )
+        private val GOLD = 0xFFFFD479.toInt()
+        private val SOFT = 0xB3FFFFFF.toInt()
+
+        // ---------- состояние (какой день листаем) ----------
+
+        private fun prefs(context: Context) = context.getSharedPreferences("state", Context.MODE_PRIVATE)
+
+        private fun todayKey(cal: Calendar): Int =
+            cal.get(Calendar.YEAR) * 10000 + (cal.get(Calendar.MONTH) + 1) * 100 + cal.get(Calendar.DAY_OF_MONTH)
+
+        private fun readState(context: Context): State {
+            val p = prefs(context)
+            val t = todayKey(Calendar.getInstance())
+            if (p.getInt("date", 0) != t) {
+                p.edit().putInt("date", t).putInt("offset", 0).putBoolean("list", false).apply()
+                return State(0, false)
+            }
+            return State(p.getInt("offset", 0), p.getBoolean("list", false))
+        }
+
+        private fun writeState(context: Context, offset: Int, listMode: Boolean) {
+            prefs(context).edit()
+                .putInt("date", todayKey(Calendar.getInstance()))
+                .putInt("offset", offset)
+                .putBoolean("list", listMode)
+                .apply()
+        }
+
+        private fun isoAt(offset: Int): Int {
+            val d = Calendar.getInstance()
+            d.add(Calendar.DAY_OF_YEAR, offset)
+            return isoOf(d)
+        }
+
+        private fun move(context: Context, dir: Int) {
+            var o = readState(context).offset
+            var guard = 0
+            do {
+                o += dir
+                guard++
+            } while (isoAt(o) == 7 && guard < 3)
+            if (o > 30) o = 30
+            if (o < -30) o = -30
+            writeState(context, o, false)
+        }
+
+        private fun toggle(context: Context) {
+            val s = readState(context)
+            if (s.offset != 0) writeState(context, 0, false) else writeState(context, 0, !s.listMode)
+        }
+
+        // ---------- обновление ----------
+
+        fun refreshAll(context: Context) {
+            val mgr = AppWidgetManager.getInstance(context)
+            val ids = mgr.getAppWidgetIds(ComponentName(context, ScheduleWidget::class.java))
+            if (ids.isEmpty()) return
+            val views = build(context)
+            for (id in ids) {
+                mgr.updateAppWidget(id, views)
+            }
+            scheduleNext(context)
+        }
+
+        private fun actionIntent(context: Context, action: String, code: Int): PendingIntent {
+            val i = Intent(context, ScheduleWidget::class.java).setAction(action)
+            return PendingIntent.getBroadcast(
+                context, code, i,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
+        private fun tickIntent(context: Context): PendingIntent = actionIntent(context, ACTION_TICK, 0)
+
+        private fun scheduleNext(context: Context) {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val next = (System.currentTimeMillis() / 60000 + 1) * 60000
+            am.setAndAllowWhileIdle(AlarmManager.RTC, next, tickIntent(context))
+        }
+
+        // ---------- вспомогательное ----------
+
+        private fun isoOf(cal: Calendar): Int {
+            val dow = cal.get(Calendar.DAY_OF_WEEK)
+            return if (dow == Calendar.SUNDAY) 7 else dow - 1
+        }
+
+        private fun hm(m: Int): String = String.format("%02d:%02d", m / 60, m % 60)
+
+        private fun mins(n: Int): String =
+            if (n >= 60) "${n / 60} ч ${n % 60} мин" else "$n мин"
+
+        private fun roomPart(l: Lesson): String = if (l.room.isEmpty()) "" else " · каб. " + l.room.replace("/", ", ")
+
+        // ---------- сборка виджета ----------
+
+        private fun build(context: Context): RemoteViews {
+            val cal = Calendar.getInstance()
+            val now = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+            val state = readState(context)
+            val views = RemoteViews(context.packageName, R.layout.widget)
+
+            // Нажатие на сам виджет ничего не открывает: работают только стрелки и дата.
+
+            val shown = cal.clone() as Calendar
+            shown.add(Calendar.DAY_OF_YEAR, state.offset)
+            var title = DAYS_SHORT[isoOf(shown) % 7] + ", " + shown.get(Calendar.DAY_OF_MONTH) + " " + MONTHS[shown.get(Calendar.MONTH)]
+            title += when (state.offset) {
+                0 -> " · сегодня"
+                1 -> " · завтра"
+                -1 -> " · вчера"
+                else -> ""
+            }
+            views.setTextViewText(R.id.nav_title, title)
+            views.setOnClickPendingIntent(R.id.nav_prev, actionIntent(context, ACTION_PREV, 1))
+            views.setOnClickPendingIntent(R.id.nav_next, actionIntent(context, ACTION_NEXT, 2))
+            views.setOnClickPendingIntent(R.id.nav_title, actionIntent(context, ACTION_TOGGLE, 3))
+
+            if (state.offset != 0 || state.listMode) {
+                fillList(context, views, isoOf(shown), state.offset, now)
+            } else {
+                fillLive(context, views, cal, now)
+            }
+            return views
+        }
+
+        /** Список уроков выбранного дня. */
+        private fun fillList(context: Context, views: RemoteViews, iso: Int, offset: Int, now: Int) {
+            views.setViewVisibility(R.id.live, View.GONE)
+            views.setViewVisibility(R.id.list, View.VISIBLE)
+            val lessons = Schedule.lessonsFor(iso)
+            val cur = if (offset == 0) lessons.firstOrNull { now >= it.start && now < it.end } else null
+            if (cur != null) views.setInt(R.id.root, "setBackgroundResource", themeFor(cur.name).bg)
+
+            if (lessons.isEmpty()) {
+                val row = RemoteViews(context.packageName, R.layout.list_row)
+                row.setTextViewText(R.id.lemoji, "🎉")
+                row.setTextViewText(R.id.lname, "Уроков нет")
+                row.setTextViewText(R.id.ltime, "")
+                row.setViewVisibility(R.id.lbreak, View.GONE)
+                views.addView(R.id.list, row)
+                return
+            }
+            for (l in lessons) {
+                val th = themeFor(l.name)
+                val row = RemoteViews(context.packageName, R.layout.list_row)
+                row.setTextViewText(R.id.lemoji, th.emoji)
+                row.setTextViewText(R.id.lname, l.name + roomPart(l))
+                row.setTextViewText(R.id.ltime, hm(l.start) + "–" + hm(l.end))
+                val after = lessons.firstOrNull { it.n == l.n + 1 }
+                if (after != null) {
+                    row.setTextViewText(R.id.lbreak, "перемена " + (after.start - l.end) + " мин")
+                } else {
+                    row.setViewVisibility(R.id.lbreak, View.GONE)
+                }
+                if (cur != null && cur.n == l.n) {
+                    row.setInt(R.id.lrow, "setBackgroundResource", R.drawable.row_current)
+                }
+                if (offset == 0 && now >= l.end) {
+                    row.setTextColor(R.id.lname, 0x66FFFFFF)
+                    row.setTextColor(R.id.ltime, 0x44FFFFFF)
+                    row.setTextColor(R.id.lbreak, 0x33FFFFFF)
+                }
+                views.addView(R.id.list, row)
+            }
+        }
+
+        /** «Живой» режим: следующий урок + панель «Сейчас / Дальше». */
+        private fun fillLive(context: Context, views: RemoteViews, cal: Calendar, now: Int) {
+            views.setViewVisibility(R.id.live, View.VISIBLE)
+            views.setViewVisibility(R.id.list, View.GONE)
+
+            val slots = ArrayList<Slot>()
+            val todayIso = isoOf(cal)
+            for (offset in 0..7) {
+                val d = cal.clone() as Calendar
+                d.add(Calendar.DAY_OF_YEAR, offset)
+                for (l in Schedule.lessonsFor(isoOf(d))) slots.add(Slot(offset, l))
+            }
+
+            val cur = slots.firstOrNull { it.offset == 0 && now >= it.l.start && now < it.l.end }
+            val next = slots.firstOrNull { it.offset > 0 || now < it.l.start }
+
+            if (next == null) {
+                views.setTextViewText(R.id.emoji, "🎉")
+                views.setTextViewText(R.id.title, "Уроков больше нет")
+                views.setViewVisibility(R.id.room, View.GONE)
+                views.setTextViewText(R.id.time, "")
+                views.setTextViewText(R.id.break_info, "")
+                views.setTextViewText(R.id.when_, "Отдыхай!")
+                views.setProgressBar(R.id.progress, 100, 0, false)
+                return
+            }
+
+            val th = themeFor(next.l.name)
+            views.setInt(R.id.root, "setBackgroundResource", th.bg)
+            views.setTextViewText(R.id.emoji, th.emoji)
+            views.setTextViewText(R.id.title, next.l.name)
+            if (next.l.room.isEmpty()) {
+                views.setViewVisibility(R.id.room, View.GONE)
+            } else {
+                views.setViewVisibility(R.id.room, View.VISIBLE)
+                views.setTextViewText(R.id.room, "каб. " + next.l.room.replace("/", ", "))
+            }
+            views.setTextViewText(R.id.time, hm(next.l.start) + " – " + hm(next.l.end))
+            val afterNext = slots.firstOrNull { it.offset == next.offset && it.l.n == next.l.n + 1 }
+            views.setTextViewText(
+                R.id.break_info,
+                if (afterNext != null) {
+                    "перемена " + hm(next.l.end) + "–" + hm(afterNext.l.start) + " · " + (afterNext.l.start - next.l.end) + " мин"
+                } else {
+                    "последний урок дня"
+                }
+            )
+
+            val whenText = when {
+                next.offset == 0 -> "через " + mins(next.l.start - now)
+                next.offset == 1 -> "Завтра"
+                else -> "В " + DAY_ACC[(todayIso + next.offset) % 7]
+            }
+            views.setTextViewText(R.id.when_, whenText)
+
+            val today = Schedule.lessonsFor(todayIso)
+            var progress = 0
+            if (today.isNotEmpty() && (cur != null || next.offset == 0)) {
+                val done = today.count { now >= it.end }
+                val frac = if (cur != null) (now - cur.l.start).toFloat() / (cur.l.end - cur.l.start) else 0f
+                progress = ((done + frac) / today.size * 100).toInt()
+            }
+            views.setProgressBar(R.id.progress, 100, progress, false)
+
+            val prev = slots.firstOrNull { it.offset == 0 && it.l.n == next.l.n - 1 }
+            val onBreak = cur == null && next.offset == 0 && prev != null && now >= prev.l.end
+            val later = slots.filter { it.offset == next.offset && it.l.n > next.l.n }
+                .take(if (cur != null || onBreak) 2 else 3)
+
+            if (cur != null) {
+                addLabel(context, views, "● СЕЙЧАС", GOLD)
+                val t = themeFor(cur.l.name)
+                val afterCur = slots.firstOrNull { it.offset == 0 && it.l.n == cur.l.n + 1 }
+                val info = if (afterCur != null) {
+                    "до " + hm(cur.l.end) + " · пер. " + (afterCur.l.start - cur.l.end) + " мин"
+                } else {
+                    "до " + hm(cur.l.end) + roomPart(cur.l)
+                }
+                addRow(context, views, t.emoji + " " + t.short, info, GOLD)
+            } else if (onBreak) {
+                addLabel(context, views, "● ПЕРЕМЕНА", GOLD)
+                addRow(context, views, "☕ Отдых", "до " + hm(next.l.start) + " · ещё " + mins(next.l.start - now), GOLD)
+            }
+            if (later.isNotEmpty()) {
+                addLabel(context, views, "ДАЛЬШЕ", SOFT)
+                for (s in later) {
+                    val t = themeFor(s.l.name)
+                    addRow(context, views, t.emoji + " " + t.short, hm(s.l.start) + roomPart(s.l), SOFT)
+                }
+            } else if (cur == null && !onBreak) {
+                addLabel(context, views, "ПОТОМ", SOFT)
+                addRow(context, views, "Это последний урок", "на сегодня", SOFT)
+            }
+        }
+
+        private fun addLabel(context: Context, views: RemoteViews, text: String, color: Int) {
+            val r = RemoteViews(context.packageName, R.layout.panel_label)
+            r.setTextViewText(R.id.lbl, text)
+            r.setTextColor(R.id.lbl, color)
+            views.addView(R.id.panel, r)
+        }
+
+        private fun addRow(context: Context, views: RemoteViews, name: String, info: String, color: Int) {
+            val r = RemoteViews(context.packageName, R.layout.panel_row)
+            r.setTextViewText(R.id.pn, name)
+            r.setTextViewText(R.id.pt, info)
+            r.setTextColor(R.id.pt, color)
+            views.addView(R.id.panel, r)
+        }
+    }
+}
