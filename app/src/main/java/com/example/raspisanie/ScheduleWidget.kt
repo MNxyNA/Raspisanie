@@ -75,7 +75,7 @@ class ScheduleWidget : AppWidgetProvider() {
             "января", "февраля", "марта", "апреля", "мая", "июня",
             "июля", "августа", "сентября", "октября", "ноября", "декабря"
         )
-        private val GOLD = 0xFFFFD479.toInt()
+        private val GOLD = 0xFFE8C77D.toInt()
         private val SOFT = 0xB3FFFFFF.toInt()
 
         // ---------- состояние (какой день листаем) ----------
@@ -176,6 +176,7 @@ class ScheduleWidget : AppWidgetProvider() {
         // ---------- сборка виджета ----------
 
         private fun build(context: Context, heightDp: Int): RemoteViews {
+            Schedule.use(context)
             val cal = Calendar.getInstance()
             val now = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
             val state = readState(context)

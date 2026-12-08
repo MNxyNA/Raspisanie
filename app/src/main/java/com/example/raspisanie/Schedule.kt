@@ -1,11 +1,14 @@
 package com.example.raspisanie
 
+import android.content.Context
+import android.content.SharedPreferences
+
 data class Lesson(val n: Int, val name: String, val room: String, val start: Int, val end: Int)
 
 /**
- * ВСЁ РАСПИСАНИЕ ЛЕЖИТ ЗДЕСЬ. Чтобы поменять урок, правьте текст в кавычках.
- * Кабинет пишется в скобках в конце: "Математика (43)".
- * Порядок строк = порядок уроков.
+ * Расписание. Значения ниже — исходные. Если вы изменили расписание в приложении
+ * («Изменить расписание»), используется сохранённое, а эти значения служат запасными.
+ * Кабинет пишется в скобках в конце: "Математика (43)". Порядок строк = порядок уроков.
  */
 object Schedule {
     // Звонки: "начало-конец"
@@ -24,28 +27,69 @@ object Schedule {
     )
 
     private val ROOM = Regex("^(.*?)\\s*\\(([^)]+)\\)$")
+    private var prefs: SharedPreferences? = null
+
+    /** Подключает расписание, сохранённое в приложении. Вызывать перед чтением. */
+    fun use(context: Context) {
+        prefs = context.applicationContext.getSharedPreferences("schedule", Context.MODE_PRIVATE)
+    }
+
+    /** Ключ набора звонков для дня: mon / mid (вт, ср, чт, сб) / fri. */
+    fun bellKey(isoDay: Int): String = when (isoDay) {
+        1 -> "mon"
+        5 -> "fri"
+        else -> "mid"
+    }
+
+    private fun defaultBells(key: String): List<String> = when (key) {
+        "mon" -> BELLS_MON
+        "fri" -> BELLS_FRI
+        else -> BELLS_MID
+    }
+
+    fun bellsText(key: String): String =
+        prefs?.getString("bells_$key", null) ?: defaultBells(key).joinToString("\n")
+
+    fun daysText(isoDay: Int): String =
+        prefs?.getString("day_$isoDay", null) ?: DAYS[isoDay - 1].joinToString("\n")
+
+    fun save(context: Context, bells: Map<String, String>, days: Map<Int, String>) {
+        use(context)
+        val e = prefs!!.edit()
+        for ((k, v) in bells) e.putString("bells_$k", v)
+        for ((d, v) in days) e.putString("day_$d", v)
+        e.apply()
+    }
+
+    fun reset(context: Context) {
+        use(context)
+        prefs!!.edit().clear().apply()
+    }
+
+    private fun lines(text: String): List<String> =
+        text.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
 
     private fun minutes(t: String): Int {
         val p = t.trim().split(":")
-        return p[0].toInt() * 60 + p[1].toInt()
+        return p[0].trim().toInt() * 60 + p[1].trim().toInt()
     }
 
     /** isoDay: 1 = понедельник ... 7 = воскресенье */
     fun lessonsFor(isoDay: Int): List<Lesson> {
         if (isoDay !in 1..6) return emptyList()
-        val bells = when (isoDay) {
-            1 -> BELLS_MON
-            5 -> BELLS_FRI
-            else -> BELLS_MID
-        }
+        val bells = lines(bellsText(bellKey(isoDay)))
         val result = ArrayList<Lesson>()
-        DAYS[isoDay - 1].forEachIndexed { i, line ->
+        lines(daysText(isoDay)).forEachIndexed { i, line ->
             if (i < bells.size) {
-                val t = bells[i].split("-")
-                val m = ROOM.find(line)
-                val name = m?.groupValues?.get(1) ?: line
-                val room = m?.groupValues?.get(2) ?: ""
-                result.add(Lesson(i + 1, name, room, minutes(t[0]), minutes(t[1])))
+                try {
+                    val t = bells[i].split(Regex("[-–—]"))
+                    val m = ROOM.find(line)
+                    val name = m?.groupValues?.get(1) ?: line
+                    val room = m?.groupValues?.get(2) ?: ""
+                    result.add(Lesson(i + 1, name, room, minutes(t[0]), minutes(t[1])))
+                } catch (e: Exception) {
+                    // Некорректная строка звонка пропускается, чтобы виджет не падал.
+                }
             }
         }
         return result

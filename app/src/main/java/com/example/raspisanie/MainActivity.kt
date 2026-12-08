@@ -1,6 +1,7 @@
 package com.example.raspisanie
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
@@ -32,6 +33,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Schedule.use(this)
 
         val dow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
         val iso = if (dow == Calendar.SUNDAY) 7 else dow - 1
@@ -40,13 +42,26 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this)
         scroll.background = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(0xFF16223D.toInt(), 0xFF2B1747.toInt())
+            intArrayOf(0xFF14161A.toInt(), 0xFF22262E.toInt())
         )
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.setPadding(dp(16), dp(40), dp(16), dp(24))
 
         root.addView(label("Расписание", 26f, 0xFFFFFFFF.toInt(), true))
+
+        val editBtn = label("✏️ Изменить расписание", 14f, 0xFF141416.toInt(), true)
+        editBtn.gravity = Gravity.CENTER
+        editBtn.setPadding(dp(16), dp(10), dp(16), dp(10))
+        val editBg = GradientDrawable()
+        editBg.cornerRadius = dp(18).toFloat()
+        editBg.setColor(0xFFE8C77D.toInt())
+        editBtn.background = editBg
+        val editLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        editLp.topMargin = dp(10)
+        editBtn.layoutParams = editLp
+        editBtn.setOnClickListener { startActivity(Intent(this, EditorActivity::class.java)) }
+        root.addView(editBtn)
 
         val tabRow = LinearLayout(this)
         tabRow.orientation = LinearLayout.HORIZONTAL
@@ -112,12 +127,17 @@ class MainActivity : Activity() {
         ScheduleWidget.refreshAll(this)
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::list.isInitialized) render()
+    }
+
     private fun render() {
         for (i in tabs.indices) {
             val on = (i + 1) == selected
             val bg = GradientDrawable()
             bg.cornerRadius = dp(18).toFloat()
-            bg.setColor(if (on) 0xFFFFD479.toInt() else 0x22FFFFFF)
+            bg.setColor(if (on) 0xFFE8C77D.toInt() else 0x22FFFFFF)
             tabs[i].background = bg
             tabs[i].setTextColor(if (on) 0xFF141416.toInt() else 0xFFFFFFFF.toInt())
         }
@@ -126,7 +146,7 @@ class MainActivity : Activity() {
             val on = i == level
             val chipBg = GradientDrawable()
             chipBg.cornerRadius = dp(18).toFloat()
-            chipBg.setColor(if (on) 0xFFFFD479.toInt() else 0x22FFFFFF)
+            chipBg.setColor(if (on) 0xFFE8C77D.toInt() else 0x22FFFFFF)
             glassChips[i].background = chipBg
             glassChips[i].setTextColor(if (on) 0xFF141416.toInt() else 0xFFFFFFFF.toInt())
         }
@@ -146,7 +166,7 @@ class MainActivity : Activity() {
             if (selected == todayIso && nowMin >= l.start && nowMin < l.end) {
                 val ring = GradientDrawable()
                 ring.cornerRadius = dp(24).toFloat()
-                ring.setStroke(dp(2), 0xFFFFD479.toInt())
+                ring.setStroke(dp(2), 0xFFE8C77D.toInt())
                 ring.setColor(0)
                 card.background = LayerDrawable(arrayOf(glass, ring))
             } else {
