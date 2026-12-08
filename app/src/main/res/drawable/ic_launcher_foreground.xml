@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- карточка расписания -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M32,30h44a6,6 0 0 1 6,6v36a6,6 0 0 1 -6,6h-44a6,6 0 0 1 -6,-6v-36a6,6 0 0 1 6,-6z" />
+    <!-- золотая строка: текущий урок -->
+    <path
+        android:fillColor="#FFF2B01E"
+        android:pathData="M34,38h40a3,3 0 0 1 3,3v6a3,3 0 0 1 -3,3h-40a3,3 0 0 1 -3,-3v-6a3,3 0 0 1 3,-3z" />
+    <!-- остальные уроки -->
+    <path
+        android:fillColor="#FF9CA3AF"
+        android:pathData="M34,56h26v4h-26z" />
+    <path
+        android:fillColor="#FF9CA3AF"
+        android:pathData="M34,64h34v4h-34z" />
+</vector>

@@ -3,6 +3,7 @@ package com.example.raspisanie
 import android.app.Activity
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
@@ -15,6 +16,7 @@ class MainActivity : Activity() {
 
     private lateinit var list: LinearLayout
     private val tabs = ArrayList<TextView>()
+    private val glassChips = ArrayList<TextView>()
     private var selected = 1
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -73,6 +75,29 @@ class MainActivity : Activity() {
         list.orientation = LinearLayout.VERTICAL
         root.addView(list)
 
+        val glassTitle = label("Прозрачность виджета", 13f, 0x99FFFFFF.toInt(), false)
+        glassTitle.setPadding(0, dp(16), 0, dp(8))
+        root.addView(glassTitle)
+        val glassRow = LinearLayout(this)
+        glassRow.orientation = LinearLayout.HORIZONTAL
+        val glassNames = arrayOf("Стекло", "Баланс", "Плотный")
+        for (i in glassNames.indices) {
+            val chip = label(glassNames[i], 14f, 0xFFFFFFFF.toInt(), true)
+            chip.gravity = Gravity.CENTER
+            chip.setPadding(0, dp(10), 0, dp(10))
+            val clp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            clp.rightMargin = dp(4)
+            chip.layoutParams = clp
+            chip.setOnClickListener {
+                Glass.setLevel(this, i)
+                render()
+                ScheduleWidget.refreshAll(this)
+            }
+            glassChips.add(chip)
+            glassRow.addView(chip)
+        }
+        root.addView(glassRow)
+
         val hint = label(
             "Виджет: удерживайте палец на пустом месте рабочего стола, выберите «Виджеты» → «Расписание». " +
                 "Стрелки ‹ › в виджете листают дни, нажатие на дату переключает список уроков и «сегодня».",
@@ -96,7 +121,20 @@ class MainActivity : Activity() {
             tabs[i].background = bg
             tabs[i].setTextColor(if (on) 0xFF141416.toInt() else 0xFFFFFFFF.toInt())
         }
+        val level = Glass.level(this)
+        for (i in glassChips.indices) {
+            val on = i == level
+            val chipBg = GradientDrawable()
+            chipBg.cornerRadius = dp(18).toFloat()
+            chipBg.setColor(if (on) 0xFFFFD479.toInt() else 0x22FFFFFF)
+            glassChips[i].background = chipBg
+            glassChips[i].setTextColor(if (on) 0xFF141416.toInt() else 0xFFFFFFFF.toInt())
+        }
         list.removeAllViews()
+        val calNow = Calendar.getInstance()
+        val nowMin = calNow.get(Calendar.HOUR_OF_DAY) * 60 + calNow.get(Calendar.MINUTE)
+        val dowNow = calNow.get(Calendar.DAY_OF_WEEK)
+        val todayIso = if (dowNow == Calendar.SUNDAY) 7 else dowNow - 1
         val dayLessons = Schedule.lessonsFor(selected)
         for ((idx, l) in dayLessons.withIndex()) {
             val th = themeFor(l.name)
@@ -104,7 +142,16 @@ class MainActivity : Activity() {
             card.orientation = LinearLayout.HORIZONTAL
             card.gravity = Gravity.CENTER_VERTICAL
             card.setPadding(dp(14), dp(12), dp(14), dp(12))
-            card.background = resources.getDrawable(th.bg, theme)
+            val glass = resources.getDrawable(Glass.bg(this, th.key), theme)
+            if (selected == todayIso && nowMin >= l.start && nowMin < l.end) {
+                val ring = GradientDrawable()
+                ring.cornerRadius = dp(24).toFloat()
+                ring.setStroke(dp(2), 0xFFFFD479.toInt())
+                ring.setColor(0)
+                card.background = LayerDrawable(arrayOf(glass, ring))
+            } else {
+                card.background = glass
+            }
             val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             lp.bottomMargin = dp(8)
             card.layoutParams = lp

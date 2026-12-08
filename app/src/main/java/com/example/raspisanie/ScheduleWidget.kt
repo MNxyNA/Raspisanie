@@ -7,6 +7,8 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
+import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
 import java.util.Calendar
@@ -14,11 +16,17 @@ import java.util.Calendar
 class ScheduleWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        val views = build(context)
         for (id in appWidgetIds) {
-            appWidgetManager.updateAppWidget(id, views)
+            appWidgetManager.updateAppWidget(id, build(context, heightOf(appWidgetManager, id)))
         }
         scheduleNext(context)
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        appWidgetManager.updateAppWidget(appWidgetId, build(context, heightOf(appWidgetManager, appWidgetId)))
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -120,13 +128,17 @@ class ScheduleWidget : AppWidgetProvider() {
 
         // ---------- обновление ----------
 
+        private fun heightOf(mgr: AppWidgetManager, id: Int): Int {
+            val h = mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+            return if (h > 0) h else 150
+        }
+
         fun refreshAll(context: Context) {
             val mgr = AppWidgetManager.getInstance(context)
             val ids = mgr.getAppWidgetIds(ComponentName(context, ScheduleWidget::class.java))
             if (ids.isEmpty()) return
-            val views = build(context)
             for (id in ids) {
-                mgr.updateAppWidget(id, views)
+                mgr.updateAppWidget(id, build(context, heightOf(mgr, id)))
             }
             scheduleNext(context)
         }
@@ -163,13 +175,15 @@ class ScheduleWidget : AppWidgetProvider() {
 
         // ---------- сборка виджета ----------
 
-        private fun build(context: Context): RemoteViews {
+        private fun build(context: Context, heightDp: Int): RemoteViews {
             val cal = Calendar.getInstance()
             val now = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
             val state = readState(context)
             val views = RemoteViews(context.packageName, R.layout.widget)
-
-            // Нажатие на сам виджет ничего не открывает: работают только стрелки и дата.
+            // Лаунчер переиспользует старый вид виджета, поэтому прошлые строки нужно убрать,
+            // иначе они копятся и показывают устаревшие данные.
+            views.removeAllViews(R.id.panel)
+            views.removeAllViews(R.id.list)
 
             val shown = cal.clone() as Calendar
             shown.add(Calendar.DAY_OF_YEAR, state.offset)
@@ -186,20 +200,20 @@ class ScheduleWidget : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.nav_title, actionIntent(context, ACTION_TOGGLE, 3))
 
             if (state.offset != 0 || state.listMode) {
-                fillList(context, views, isoOf(shown), state.offset, now)
+                fillList(context, views, isoOf(shown), state.offset, now, heightDp)
             } else {
-                fillLive(context, views, cal, now)
+                fillLive(context, views, cal, now, heightDp)
             }
             return views
         }
 
-        /** Список уроков выбранного дня. */
-        private fun fillList(context: Context, views: RemoteViews, iso: Int, offset: Int, now: Int) {
+        /** Список уроков выбранного дня. Если не хватает места, показываются ближайшие уроки. */
+        private fun fillList(context: Context, views: RemoteViews, iso: Int, offset: Int, now: Int, heightDp: Int) {
             views.setViewVisibility(R.id.live, View.GONE)
             views.setViewVisibility(R.id.list, View.VISIBLE)
             val lessons = Schedule.lessonsFor(iso)
             val cur = if (offset == 0) lessons.firstOrNull { now >= it.start && now < it.end } else null
-            if (cur != null) views.setInt(R.id.root, "setBackgroundResource", themeFor(cur.name).bg)
+            if (cur != null) views.setInt(R.id.root, "setBackgroundResource", Glass.bg(context, themeFor(cur.name).key))
 
             if (lessons.isEmpty()) {
                 val row = RemoteViews(context.packageName, R.layout.list_row)
@@ -210,7 +224,17 @@ class ScheduleWidget : AppWidgetProvider() {
                 views.addView(R.id.list, row)
                 return
             }
-            for (l in lessons) {
+
+            val cap = ((heightDp - 62) / 30).coerceAtLeast(2)
+            var visible = lessons
+            if (lessons.size > cap) {
+                var first = if (offset == 0) lessons.indexOfFirst { now < it.end } else 0
+                if (first < 0) first = 0
+                val startIdx = first.coerceAtMost(lessons.size - cap)
+                visible = lessons.subList(startIdx, startIdx + cap)
+            }
+
+            for (l in visible) {
                 val th = themeFor(l.name)
                 val row = RemoteViews(context.packageName, R.layout.list_row)
                 row.setTextViewText(R.id.lemoji, th.emoji)
@@ -234,8 +258,8 @@ class ScheduleWidget : AppWidgetProvider() {
             }
         }
 
-        /** «Живой» режим: следующий урок + панель «Сейчас / Дальше». */
-        private fun fillLive(context: Context, views: RemoteViews, cal: Calendar, now: Int) {
+        /** «Живой» режим: слева текущий урок или перемена (с отсчётом), справа — что будет дальше. */
+        private fun fillLive(context: Context, views: RemoteViews, cal: Calendar, now: Int, heightDp: Int) {
             views.setViewVisibility(R.id.live, View.VISIBLE)
             views.setViewVisibility(R.id.list, View.GONE)
 
@@ -247,86 +271,134 @@ class ScheduleWidget : AppWidgetProvider() {
                 for (l in Schedule.lessonsFor(isoOf(d))) slots.add(Slot(offset, l))
             }
 
-            val cur = slots.firstOrNull { it.offset == 0 && now >= it.l.start && now < it.l.end }
-            val next = slots.firstOrNull { it.offset > 0 || now < it.l.start }
+            val curIdx = slots.indexOfFirst { it.offset == 0 && now >= it.l.start && now < it.l.end }
+            val nextIdx = slots.indexOfFirst { it.offset > 0 || now < it.l.start }
+            val cur = if (curIdx >= 0) slots[curIdx] else null
+            val next = if (nextIdx >= 0) slots[nextIdx] else null
 
-            if (next == null) {
+            if (cur == null && next == null) {
+                views.setTextViewText(R.id.top_label, "")
                 views.setTextViewText(R.id.emoji, "🎉")
                 views.setTextViewText(R.id.title, "Уроков больше нет")
                 views.setViewVisibility(R.id.room, View.GONE)
                 views.setTextViewText(R.id.time, "")
                 views.setTextViewText(R.id.break_info, "")
                 views.setTextViewText(R.id.when_, "Отдыхай!")
+                views.setViewVisibility(R.id.countdown, View.GONE)
                 views.setProgressBar(R.id.progress, 100, 0, false)
                 return
             }
 
-            val th = themeFor(next.l.name)
-            views.setInt(R.id.root, "setBackgroundResource", th.bg)
-            views.setTextViewText(R.id.emoji, th.emoji)
-            views.setTextViewText(R.id.title, next.l.name)
-            if (next.l.room.isEmpty()) {
+            // Перемена: сегодня, предыдущий урок уже закончился, следующий ещё не начался.
+            val prev = if (cur == null && next != null && next.offset == 0)
+                slots.firstOrNull { it.offset == 0 && it.l.n == next.l.n - 1 } else null
+            val onBreak = prev != null && now >= prev.l.end
+            val secNow = now * 60 + cal.get(Calendar.SECOND)
+
+            // ---------- левая часть ----------
+            if (cur != null) {
+                val th = themeFor(cur.l.name)
+                views.setInt(R.id.root, "setBackgroundResource", Glass.bg(context, th.key))
+                views.setTextViewText(R.id.top_label, "СЕЙЧАС · №" + cur.l.n)
+                views.setTextViewText(R.id.emoji, th.emoji)
+                views.setTextViewText(R.id.title, cur.l.name)
+                setRoom(views, cur.l)
+                views.setTextViewText(R.id.time, hm(cur.l.start) + " – " + hm(cur.l.end))
+                val afterCur = slots.firstOrNull { it.offset == 0 && it.l.n == cur.l.n + 1 }
+                views.setTextViewText(
+                    R.id.break_info,
+                    if (afterCur != null) {
+                        "перемена " + hm(cur.l.end) + "–" + hm(afterCur.l.start) + " · " + (afterCur.l.start - cur.l.end) + " мин"
+                    } else {
+                        "последний урок дня"
+                    }
+                )
+                setCountdown(views, cal, now, cur.l.end, "до конца")
+                val total = ((cur.l.end - cur.l.start) * 60).coerceAtLeast(1)
+                val passed = (secNow - cur.l.start * 60).coerceIn(0, total)
+                views.setProgressBar(R.id.progress, 100, passed * 100 / total, false)
+            } else if (onBreak && prev != null && next != null) {
+                val th = themeFor(next.l.name)
+                views.setInt(R.id.root, "setBackgroundResource", Glass.bg(context, th.key))
+                views.setTextViewText(R.id.top_label, "ПЕРЕМЕНА")
+                views.setTextViewText(R.id.emoji, "☕")
+                views.setTextViewText(R.id.title, "Перемена")
+                views.setViewVisibility(R.id.room, View.GONE)
+                views.setTextViewText(R.id.time, hm(prev.l.end) + " – " + hm(next.l.start))
+                views.setTextViewText(R.id.break_info, "дальше: " + th.short + roomPart(next.l))
+                setCountdown(views, cal, now, next.l.start, "до урока")
+                val total = ((next.l.start - prev.l.end) * 60).coerceAtLeast(1)
+                val passed = (secNow - prev.l.end * 60).coerceIn(0, total)
+                views.setProgressBar(R.id.progress, 100, passed * 100 / total, false)
+            } else if (next != null) {
+                // Уроки ещё не начались (или сегодня их нет): показываем ближайший урок.
+                val th = themeFor(next.l.name)
+                views.setInt(R.id.root, "setBackgroundResource", Glass.bg(context, th.key))
+                views.setTextViewText(R.id.top_label, "СЛЕДУЮЩИЙ УРОК · №" + next.l.n)
+                views.setTextViewText(R.id.emoji, th.emoji)
+                views.setTextViewText(R.id.title, next.l.name)
+                setRoom(views, next.l)
+                views.setTextViewText(R.id.time, hm(next.l.start) + " – " + hm(next.l.end))
+                val afterNext = slots.firstOrNull { it.offset == next.offset && it.l.n == next.l.n + 1 }
+                views.setTextViewText(
+                    R.id.break_info,
+                    if (afterNext != null) {
+                        "перемена " + hm(next.l.end) + "–" + hm(afterNext.l.start) + " · " + (afterNext.l.start - next.l.end) + " мин"
+                    } else {
+                        "последний урок дня"
+                    }
+                )
+                if (next.offset == 0) {
+                    setCountdown(views, cal, now, next.l.start, "через")
+                } else {
+                    views.setViewVisibility(R.id.countdown, View.GONE)
+                    views.setTextViewText(R.id.when_, if (next.offset == 1) "Завтра" else "В " + DAY_ACC[(todayIso + next.offset) % 7])
+                }
+                views.setProgressBar(R.id.progress, 100, 0, false)
+            }
+
+            // ---------- правая панель: что будет дальше ----------
+            val upcoming: List<Slot> = when {
+                cur != null -> slots.drop(curIdx + 1)
+                onBreak -> slots.drop(nextIdx)
+                else -> slots.drop(nextIdx + 1)
+            }
+            val n = ((heightDp - 84 - 14) / 32).coerceIn(1, 4)
+            val first = upcoming.firstOrNull()
+            if (first == null) {
+                addLabel(context, views, "ПОТОМ", SOFT)
+                addRow(context, views, "Уроков больше нет", "", SOFT)
+                return
+            }
+            val label = when (first.offset) {
+                0 -> "ДАЛЬШЕ"
+                1 -> "ЗАВТРА"
+                else -> "В " + DAY_ACC[(todayIso + first.offset) % 7].uppercase()
+            }
+            addLabel(context, views, label, SOFT)
+            for (s in upcoming.filter { it.offset == first.offset }.take(n)) {
+                val t = themeFor(s.l.name)
+                addRow(context, views, t.emoji + " " + t.short, hm(s.l.start) + roomPart(s.l), SOFT)
+            }
+        }
+
+        private fun setRoom(views: RemoteViews, l: Lesson) {
+            if (l.room.isEmpty()) {
                 views.setViewVisibility(R.id.room, View.GONE)
             } else {
                 views.setViewVisibility(R.id.room, View.VISIBLE)
-                views.setTextViewText(R.id.room, "каб. " + next.l.room.replace("/", ", "))
+                views.setTextViewText(R.id.room, "каб. " + l.room.replace("/", ", "))
             }
-            views.setTextViewText(R.id.time, hm(next.l.start) + " – " + hm(next.l.end))
-            val afterNext = slots.firstOrNull { it.offset == next.offset && it.l.n == next.l.n + 1 }
-            views.setTextViewText(
-                R.id.break_info,
-                if (afterNext != null) {
-                    "перемена " + hm(next.l.end) + "–" + hm(afterNext.l.start) + " · " + (afterNext.l.start - next.l.end) + " мин"
-                } else {
-                    "последний урок дня"
-                }
-            )
+        }
 
-            val whenText = when {
-                next.offset == 0 -> "через " + mins(next.l.start - now)
-                next.offset == 1 -> "Завтра"
-                else -> "В " + DAY_ACC[(todayIso + next.offset) % 7]
-            }
-            views.setTextViewText(R.id.when_, whenText)
-
-            val today = Schedule.lessonsFor(todayIso)
-            var progress = 0
-            if (today.isNotEmpty() && (cur != null || next.offset == 0)) {
-                val done = today.count { now >= it.end }
-                val frac = if (cur != null) (now - cur.l.start).toFloat() / (cur.l.end - cur.l.start) else 0f
-                progress = ((done + frac) / today.size * 100).toInt()
-            }
-            views.setProgressBar(R.id.progress, 100, progress, false)
-
-            val prev = slots.firstOrNull { it.offset == 0 && it.l.n == next.l.n - 1 }
-            val onBreak = cur == null && next.offset == 0 && prev != null && now >= prev.l.end
-            val later = slots.filter { it.offset == next.offset && it.l.n > next.l.n }
-                .take(if (cur != null || onBreak) 2 else 3)
-
-            if (cur != null) {
-                addLabel(context, views, "● СЕЙЧАС", GOLD)
-                val t = themeFor(cur.l.name)
-                val afterCur = slots.firstOrNull { it.offset == 0 && it.l.n == cur.l.n + 1 }
-                val info = if (afterCur != null) {
-                    "до " + hm(cur.l.end) + " · пер. " + (afterCur.l.start - cur.l.end) + " мин"
-                } else {
-                    "до " + hm(cur.l.end) + roomPart(cur.l)
-                }
-                addRow(context, views, t.emoji + " " + t.short, info, GOLD)
-            } else if (onBreak) {
-                addLabel(context, views, "● ПЕРЕМЕНА", GOLD)
-                addRow(context, views, "☕ Отдых", "до " + hm(next.l.start) + " · ещё " + mins(next.l.start - now), GOLD)
-            }
-            if (later.isNotEmpty()) {
-                addLabel(context, views, "ДАЛЬШЕ", SOFT)
-                for (s in later) {
-                    val t = themeFor(s.l.name)
-                    addRow(context, views, t.emoji + " " + t.short, hm(s.l.start) + roomPart(s.l), SOFT)
-                }
-            } else if (cur == null && !onBreak) {
-                addLabel(context, views, "ПОТОМ", SOFT)
-                addRow(context, views, "Это последний урок", "на сегодня", SOFT)
-            }
+        /** Обратный отсчёт: тикает по секундам сам, даже если обновление виджета задержится. */
+        private fun setCountdown(views: RemoteViews, cal: Calendar, now: Int, targetMin: Int, label: String) {
+            val secNow = now * 60 + cal.get(Calendar.SECOND)
+            val ms = ((targetMin * 60 - secNow) * 1000L - cal.get(Calendar.MILLISECOND)).coerceAtLeast(0L)
+            views.setTextViewText(R.id.when_, label)
+            views.setViewVisibility(R.id.countdown, View.VISIBLE)
+            views.setChronometerCountDown(R.id.countdown, true)
+            views.setChronometer(R.id.countdown, SystemClock.elapsedRealtime() + ms, null, true)
         }
 
         private fun addLabel(context: Context, views: RemoteViews, text: String, color: Int) {

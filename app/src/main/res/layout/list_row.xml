@@ -25,6 +25,10 @@
         android:ellipsize="end"
         android:singleLine="true"
         android:textColor="#FFFFFFFF"
+        android:shadowColor="#80000000"
+        android:shadowDx="0"
+        android:shadowDy="1"
+        android:shadowRadius="3"
         android:textSize="13sp"
         android:textStyle="bold" />
 

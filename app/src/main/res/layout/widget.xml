@@ -3,7 +3,7 @@
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_default"
+    android:background="@drawable/bg_default_1"
     android:orientation="vertical"
     android:padding="12dp">
 
@@ -19,9 +19,14 @@
             android:layout_width="44dp"
             android:layout_height="30dp"
             android:gravity="center"
+            android:includeFontPadding="false"
             android:text="‹"
             android:textColor="#FFFFFFFF"
-            android:textSize="26sp"
+        android:shadowColor="#80000000"
+        android:shadowDx="0"
+        android:shadowDy="1"
+        android:shadowRadius="3"
+            android:textSize="24sp"
             android:textStyle="bold" />
 
         <TextView
@@ -33,6 +38,10 @@
             android:gravity="center"
             android:singleLine="true"
             android:textColor="#FFFFFFFF"
+        android:shadowColor="#80000000"
+        android:shadowDx="0"
+        android:shadowDy="1"
+        android:shadowRadius="3"
             android:textSize="13sp"
             android:textStyle="bold" />
 
@@ -41,9 +50,14 @@
             android:layout_width="44dp"
             android:layout_height="30dp"
             android:gravity="center"
+            android:includeFontPadding="false"
             android:text="›"
             android:textColor="#FFFFFFFF"
-            android:textSize="26sp"
+        android:shadowColor="#80000000"
+        android:shadowDx="0"
+        android:shadowDy="1"
+        android:shadowRadius="3"
+            android:textSize="24sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -61,6 +75,7 @@
             android:orientation="vertical">
 
             <TextView
+                android:id="@+id/top_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="СЛЕДУЮЩИЙ УРОК"
@@ -102,6 +117,10 @@
                         android:ellipsize="end"
                         android:maxLines="2"
                         android:textColor="#FFFFFFFF"
+        android:shadowColor="#80000000"
+        android:shadowDx="0"
+        android:shadowDy="1"
+        android:shadowRadius="3"
                         android:textSize="16sp"
                         android:textStyle="bold" />
 
@@ -116,6 +135,10 @@
                         android:paddingTop="2dp"
                         android:paddingBottom="2dp"
                         android:textColor="#FFFFFFFF"
+        android:shadowColor="#80000000"
+        android:shadowDx="0"
+        android:shadowDy="1"
+        android:shadowRadius="3"
                         android:textSize="11sp"
                         android:textStyle="bold" />
                 </LinearLayout>
@@ -128,6 +151,10 @@
                 android:layout_marginTop="8dp"
                 android:singleLine="true"
                 android:textColor="#FFFFFFFF"
+        android:shadowColor="#80000000"
+        android:shadowDx="0"
+        android:shadowDy="1"
+        android:shadowRadius="3"
                 android:textSize="22sp"
                 android:textStyle="bold" />
 
@@ -140,13 +167,29 @@
                 android:textColor="#CCFFFFFF"
                 android:textSize="11sp" />
 
-            <TextView
-                android:id="@+id/when_"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textColor="#FFFFD479"
-                android:textSize="12sp"
-                android:textStyle="bold" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/when_"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="#FFFFD479"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <Chronometer
+                    android:id="@+id/countdown"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="5dp"
+                    android:textColor="#FFFFD479"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
 
             <ProgressBar
                 android:id="@+id/progress"
