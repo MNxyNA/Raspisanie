@@ -330,6 +330,23 @@ class ScheduleWidget : AppWidgetProvider() {
                 val total = ((next.l.start - prev.l.end) * 60).coerceAtLeast(1)
                 val passed = (secNow - prev.l.end * 60).coerceIn(0, total)
                 views.setProgressBar(R.id.progress, 100, passed * 100 / total, false)
+            } else if (next != null && next.offset > 0) {
+                // Сегодняшние уроки закончились (или их не было): итог дня и мелко ближайший урок.
+                val th = themeFor(next.l.name)
+                views.setInt(R.id.root, "setBackgroundResource", Glass.bg(context, th.key))
+                views.setTextViewText(R.id.top_label, "СЕГОДНЯ")
+                views.setTextViewText(R.id.emoji, "🎉")
+                views.setTextViewText(
+                    R.id.title,
+                    if (Schedule.lessonsFor(todayIso).isEmpty()) "Сегодня уроков нет" else "Уроки закончились"
+                )
+                views.setViewVisibility(R.id.room, View.GONE)
+                val dayName = if (next.offset == 1) "Завтра" else DAYS_SHORT[(todayIso + next.offset) % 7]
+                views.setTextViewText(R.id.time, dayName + " · " + hm(next.l.start))
+                views.setTextViewText(R.id.break_info, th.short + roomPart(next.l))
+                views.setTextViewText(R.id.when_, "")
+                views.setViewVisibility(R.id.countdown, View.GONE)
+                views.setProgressBar(R.id.progress, 100, 100, false)
             } else if (next != null) {
                 // Уроки ещё не начались (или сегодня их нет): показываем ближайший урок.
                 val th = themeFor(next.l.name)
@@ -359,6 +376,11 @@ class ScheduleWidget : AppWidgetProvider() {
 
             // ---------- правая панель: что будет дальше ----------
             // Справа только уроки того же дня, который показан слева (сегодня — только сегодняшние).
+            if (cur == null && !onBreak && next != null && next.offset > 0) {
+                addLabel(context, views, "ДАЛЬШЕ", SOFT)
+                addRow(context, views, "Уроков больше нет", "отдыхай", SOFT)
+                return
+            }
             val focusOffset = if (cur != null || onBreak) 0 else (next?.offset ?: 0)
             val upcoming: List<Slot> = when {
                 cur != null -> slots.drop(curIdx + 1)
