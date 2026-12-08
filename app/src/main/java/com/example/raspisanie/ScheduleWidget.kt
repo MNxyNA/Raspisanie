@@ -358,25 +358,26 @@ class ScheduleWidget : AppWidgetProvider() {
             }
 
             // ---------- правая панель: что будет дальше ----------
+            // Справа только уроки того же дня, который показан слева (сегодня — только сегодняшние).
+            val focusOffset = if (cur != null || onBreak) 0 else (next?.offset ?: 0)
             val upcoming: List<Slot> = when {
                 cur != null -> slots.drop(curIdx + 1)
                 onBreak -> slots.drop(nextIdx)
                 else -> slots.drop(nextIdx + 1)
-            }
+            }.filter { it.offset == focusOffset }
             val n = ((heightDp - 84 - 14) / 32).coerceIn(1, 4)
-            val first = upcoming.firstOrNull()
-            if (first == null) {
-                addLabel(context, views, "ПОТОМ", SOFT)
-                addRow(context, views, "Уроков больше нет", "", SOFT)
+            if (upcoming.isEmpty()) {
+                addLabel(context, views, "ДАЛЬШЕ", SOFT)
+                addRow(context, views, "Это последний урок", if (focusOffset == 0) "на сегодня" else "в этот день", SOFT)
                 return
             }
-            val label = when (first.offset) {
+            val label = when (focusOffset) {
                 0 -> "ДАЛЬШЕ"
                 1 -> "ЗАВТРА"
-                else -> "В " + DAY_ACC[(todayIso + first.offset) % 7].uppercase()
+                else -> "В " + DAY_ACC[(todayIso + focusOffset) % 7].uppercase()
             }
             addLabel(context, views, label, SOFT)
-            for (s in upcoming.filter { it.offset == first.offset }.take(n)) {
+            for (s in upcoming.take(n)) {
                 val t = themeFor(s.l.name)
                 addRow(context, views, t.emoji + " " + t.short, hm(s.l.start) + roomPart(s.l), SOFT)
             }
