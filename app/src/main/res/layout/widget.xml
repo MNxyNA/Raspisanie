@@ -180,7 +180,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:includeFontPadding="false"
-                    android:textColor="#FFE8C77D"
+                    android:textColor="#FFFFD479"
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
@@ -189,7 +189,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginLeft="5dp"
-                    android:textColor="#FFE8C77D"
+                    android:textColor="#FFFFD479"
                     android:includeFontPadding="false"
                     android:textSize="15sp"
                     android:textStyle="bold" />
@@ -203,8 +203,8 @@
                 android:layout_marginTop="4dp"
                 android:maxHeight="5dp"
                 android:minHeight="5dp"
-                android:progressBackgroundTint="#22FFFFFF"
-                android:progressTint="#FFE8C77D" />
+                android:progressBackgroundTint="#55FFFFFF"
+                android:progressTint="#FFFFD479" />
         </LinearLayout>
 
         <LinearLayout
