@@ -58,7 +58,7 @@ class EditorActivity : Activity() {
         b.setPadding(dp(16), dp(12), dp(16), dp(12))
         val bg = GradientDrawable()
         bg.cornerRadius = dp(18).toFloat()
-        bg.setColor(if (primary) 0xFFE8C77D.toInt() else 0x26FFFFFF)
+        bg.setColor(if (primary) Look.accent(this) else 0x26FFFFFF)
         b.background = bg
         val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         lp.bottomMargin = dp(10)

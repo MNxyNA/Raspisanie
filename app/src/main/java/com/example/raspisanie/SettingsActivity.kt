@@ -19,6 +19,7 @@ import android.widget.Toast
 class SettingsActivity : Activity() {
 
     private val glassChips = ArrayList<TextView>()
+    private val accentDots = ArrayList<TextView>()
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -43,7 +44,7 @@ class SettingsActivity : Activity() {
         b.setPadding(dp(16), dp(12), dp(16), dp(12))
         val bg = GradientDrawable()
         bg.cornerRadius = dp(18).toFloat()
-        bg.setColor(if (primary) 0xFFE8C77D.toInt() else 0x26FFFFFF)
+        bg.setColor(if (primary) Look.accent(this) else 0x26FFFFFF)
         b.background = bg
         val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         lp.bottomMargin = dp(10)
@@ -95,6 +96,34 @@ class SettingsActivity : Activity() {
         glassHint.setPadding(0, dp(8), 0, 0)
         root.addView(glassHint)
 
+        root.addView(section("ОФОРМЛЕНИЕ"))
+        root.addView(label("Цвет акцента", 14f, 0xFFFFFFFF.toInt(), true))
+        val accentRow = LinearLayout(this)
+        accentRow.orientation = LinearLayout.HORIZONTAL
+        val accRowLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        accRowLp.topMargin = dp(10)
+        accentRow.layoutParams = accRowLp
+        for (i in 0 until Look.accentCount()) {
+            val dot = TextView(this)
+            dot.gravity = Gravity.CENTER
+            dot.textSize = 18f
+            dot.setTextColor(0xFF141416.toInt())
+            val dlp = LinearLayout.LayoutParams(dp(44), dp(44))
+            dlp.rightMargin = dp(12)
+            dot.layoutParams = dlp
+            dot.setOnClickListener {
+                Look.setAccent(this, i)
+                styleAccents()
+                styleChips()
+            }
+            accentDots.add(dot)
+            accentRow.addView(dot)
+        }
+        root.addView(accentRow)
+        val accHint = label("Цвет вкладок, подсветки текущего урока и кнопок в приложении.", 12f, 0x99FFFFFF.toInt(), false)
+        accHint.setPadding(0, dp(8), 0, 0)
+        root.addView(accHint)
+
         root.addView(section("РАСПИСАНИЕ"))
         val editBtn = button("✏️ Изменить расписание и звонки", true)
         editBtn.setOnClickListener { startActivity(Intent(this, EditorActivity::class.java)) }
@@ -142,6 +171,7 @@ class SettingsActivity : Activity() {
 
         scroll.addView(root)
         setContentView(scroll)
+        styleAccents()
         styleChips()
     }
 
@@ -194,13 +224,25 @@ class SettingsActivity : Activity() {
         startActivity(Intent.createChooser(send, "Поделиться расписанием"))
     }
 
+    private fun styleAccents() {
+        val current = Look.accentIndex(this)
+        for (i in accentDots.indices) {
+            val bg = GradientDrawable()
+            bg.shape = GradientDrawable.OVAL
+            bg.setColor(Look.accentAt(i))
+            if (i == current) bg.setStroke(dp(3), 0xFFFFFFFF.toInt())
+            accentDots[i].background = bg
+            accentDots[i].text = if (i == current) "✓" else ""
+        }
+    }
+
     private fun styleChips() {
         val level = Glass.level(this)
         for (i in glassChips.indices) {
             val on = i == level
             val bg = GradientDrawable()
             bg.cornerRadius = dp(18).toFloat()
-            bg.setColor(if (on) 0xFFE8C77D.toInt() else 0x22FFFFFF)
+            bg.setColor(if (on) Look.accent(this) else 0x22FFFFFF)
             glassChips[i].background = bg
             glassChips[i].setTextColor(if (on) 0xFF141416.toInt() else 0xFFFFFFFF.toInt())
         }

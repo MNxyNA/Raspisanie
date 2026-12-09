@@ -3,13 +3,16 @@ package com.example.raspisanie
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -23,6 +26,7 @@ class MainActivity : Activity() {
     private lateinit var banner: TextView
     private val tabs = ArrayList<TextView>()
     private var selected = 1
+    private var lastShown = -1
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -211,38 +215,64 @@ class MainActivity : Activity() {
     }
 
     private fun render() {
+        val accent = Look.accent(this)
         updateBanner()
-        for (i in tabs.indices) {
-            val on = (i + 1) == selected
-            val bg = GradientDrawable()
-            bg.cornerRadius = dp(18).toFloat()
-            bg.setColor(if (on) 0xFFE8C77D.toInt() else 0x22FFFFFF)
-            tabs[i].background = bg
-            tabs[i].setTextColor(if (on) 0xFF141416.toInt() else 0xFFFFFFFF.toInt())
-        }
-        list.removeAllViews()
         val calNow = Calendar.getInstance()
         val nowMin = calNow.get(Calendar.HOUR_OF_DAY) * 60 + calNow.get(Calendar.MINUTE)
         val dowNow = calNow.get(Calendar.DAY_OF_WEEK)
         val todayIso = if (dowNow == Calendar.SUNDAY) 7 else dowNow - 1
+
+        for (i in tabs.indices) {
+            val on = (i + 1) == selected
+            val bg = GradientDrawable()
+            bg.cornerRadius = dp(18).toFloat()
+            bg.setColor(if (on) accent else 0x22FFFFFF)
+            // Сегодняшний день, если он не выбран, обведён цветом акцента.
+            if (!on && (i + 1) == todayIso) bg.setStroke(dp(1), accent)
+            tabs[i].background = bg
+            tabs[i].setTextColor(if (on) 0xFF141416.toInt() else 0xFFFFFFFF.toInt())
+        }
+
+        // Плавное появление карточек — только при смене дня, а не при каждом обновлении.
+        val animate = lastShown != selected
+        lastShown = selected
+
+        list.removeAllViews()
         val date = dateFor(selected)
         val dayLessons = Schedule.lessonsOn(date)
+
+        if (dayLessons.isEmpty()) {
+            val empty = label("🎉\nУроков нет", 18f, 0xB3FFFFFF.toInt(), true)
+            empty.gravity = Gravity.CENTER
+            empty.setPadding(0, dp(40), 0, dp(40))
+            list.addView(empty)
+        }
+
         for ((idx, l) in dayLessons.withIndex()) {
             val th = themeFor(l.name)
+            val isCurrent = selected == todayIso && nowMin >= l.start && nowMin < l.end
+            val isPast = selected == todayIso && nowMin >= l.end
+
             val card = LinearLayout(this)
             card.orientation = LinearLayout.HORIZONTAL
             card.gravity = Gravity.CENTER_VERTICAL
             card.setPadding(dp(14), dp(12), dp(14), dp(12))
             val glass = resources.getDrawable(Glass.bg(this, th.key), theme)
-            if (selected == todayIso && nowMin >= l.start && nowMin < l.end) {
+            if (isCurrent) {
                 val ring = GradientDrawable()
                 ring.cornerRadius = dp(24).toFloat()
-                ring.setStroke(dp(2), 0xFFE8C77D.toInt())
+                ring.setStroke(dp(2), accent)
                 ring.setColor(0)
                 card.background = LayerDrawable(arrayOf(glass, ring))
             } else {
                 card.background = glass
             }
+            // Нажатие даёт световую волну.
+            val mask = GradientDrawable()
+            mask.cornerRadius = dp(24).toFloat()
+            mask.setColor(0xFF000000.toInt())
+            card.foreground = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, mask)
+
             val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             lp.bottomMargin = dp(8)
             card.layoutParams = lp
@@ -252,30 +282,85 @@ class MainActivity : Activity() {
                 true
             }
 
-            val emoji = label(th.emoji, 26f, 0xFFFFFFFF.toInt(), false)
-            emoji.setPadding(0, 0, dp(12), 0)
-            card.addView(emoji)
+            // Значок предмета в «стеклянной» плашке.
+            val badge = LinearLayout(this)
+            badge.gravity = Gravity.CENTER
+            badge.background = resources.getDrawable(R.drawable.badge_bg, theme)
+            val badgeLp = LinearLayout.LayoutParams(dp(46), dp(46))
+            badgeLp.rightMargin = dp(12)
+            badge.layoutParams = badgeLp
+            badge.addView(label(th.emoji, 24f, 0xFFFFFFFF.toInt(), false))
+            card.addView(badge)
 
             val col = LinearLayout(this)
             col.orientation = LinearLayout.VERTICAL
             col.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            if (isCurrent) {
+                col.addView(label("● СЕЙЧАС · №" + l.n, 10f, accent, true))
+            }
             col.addView(label(l.name, 16f, 0xFFFFFFFF.toInt(), true))
             if (l.room.isNotEmpty()) {
                 col.addView(label("каб. " + l.room.replace("/", ", "), 12f, 0xCCFFFFFF.toInt(), false))
             }
             val hw = Homework.get(this, selected, l.n)
             if (hw.isNotEmpty()) {
-                val hwView = label("📝 " + hw, 12f, 0xFFE8C77D.toInt(), false)
+                val hwView = label("📝 " + hw, 12f, accent, false)
                 hwView.maxLines = 2
                 hwView.ellipsize = TextUtils.TruncateAt.END
                 hwView.setPadding(0, dp(4), 0, 0)
                 col.addView(hwView)
             }
+            if (isCurrent) {
+                // Тонкая полоска: сколько урока уже прошло.
+                val total = (l.end - l.start).coerceAtLeast(1)
+                val passed = (nowMin - l.start).coerceIn(0, total)
+                val bar = LinearLayout(this)
+                bar.orientation = LinearLayout.HORIZONTAL
+                val track = GradientDrawable()
+                track.cornerRadius = dp(2).toFloat()
+                track.setColor(0x33FFFFFF)
+                bar.background = track
+                val barLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3))
+                barLp.topMargin = dp(8)
+                bar.layoutParams = barLp
+                val fill = View(this)
+                val fillBg = GradientDrawable()
+                fillBg.cornerRadius = dp(2).toFloat()
+                fillBg.setColor(accent)
+                fill.background = fillBg
+                fill.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, passed.toFloat())
+                val rest = View(this)
+                rest.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, (total - passed).toFloat())
+                bar.addView(fill)
+                bar.addView(rest)
+                col.addView(bar)
+            }
             card.addView(col)
 
-            val time = String.format("%02d:%02d–%02d:%02d", l.start / 60, l.start % 60, l.end / 60, l.end % 60)
-            card.addView(label(time, 13f, 0xFFFFFFFF.toInt(), true))
+            // Время: начало крупно, конец мельче.
+            val timeCol = LinearLayout(this)
+            timeCol.orientation = LinearLayout.VERTICAL
+            timeCol.gravity = Gravity.END
+            timeCol.setPadding(dp(8), 0, 0, 0)
+            timeCol.addView(label(String.format("%02d:%02d", l.start / 60, l.start % 60), 15f, 0xFFFFFFFF.toInt(), true))
+            timeCol.addView(label(String.format("%02d:%02d", l.end / 60, l.end % 60), 12f, 0x99FFFFFF.toInt(), false))
+            card.addView(timeCol)
+
+            val targetAlpha = if (isPast) 0.55f else 1f
+            if (animate) {
+                card.alpha = 0f
+                card.translationY = dp(14).toFloat()
+                card.animate()
+                    .alpha(targetAlpha)
+                    .translationY(0f)
+                    .setStartDelay(idx * 45L)
+                    .setDuration(240L)
+                    .start()
+            } else {
+                card.alpha = targetAlpha
+            }
             list.addView(card)
+
             if (idx + 1 < dayLessons.size) {
                 val nx = dayLessons[idx + 1]
                 val br = label(
