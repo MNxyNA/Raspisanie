@@ -10,6 +10,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import java.util.Calendar
@@ -303,6 +304,7 @@ class ScheduleWidget : AppWidgetProvider() {
         private fun fillLive(context: Context, views: RemoteViews, cal: Calendar, now: Int, heightDp: Int) {
             views.setViewVisibility(R.id.live, View.VISIBLE)
             views.setViewVisibility(R.id.list, View.GONE)
+            views.setTextViewTextSize(R.id.title, TypedValue.COMPLEX_UNIT_SP, 16f)
 
             val slots = ArrayList<Slot>()
             val todayIso = isoOf(cal)
@@ -343,15 +345,19 @@ class ScheduleWidget : AppWidgetProvider() {
                 views.setTextViewText(R.id.top_label, "СЕЙЧАС · №" + cur.l.n)
                 views.setTextViewText(R.id.emoji, th.emoji)
                 views.setTextViewText(R.id.title, cur.l.name + (if (Homework.has(context, isoAt(cur.offset), cur.l.n)) " 📝" else ""))
-                setRoom(views, cur.l)
+                val rp = placeRoom(views, cur.l)
                 views.setTextViewText(R.id.time, hm(cur.l.start) + " – " + hm(cur.l.end))
                 val afterCur = slots.firstOrNull { it.offset == 0 && it.l.n == cur.l.n + 1 }
                 views.setTextViewText(
                     R.id.break_info,
                     if (afterCur != null) {
-                        "перемена " + hm(cur.l.end) + "–" + hm(afterCur.l.start) + " · " + (afterCur.l.start - cur.l.end) + " мин"
+                        if (rp.isEmpty()) {
+                            "перемена " + hm(cur.l.end) + "–" + hm(afterCur.l.start) + " · " + (afterCur.l.start - cur.l.end) + " мин"
+                        } else {
+                            rp + "перемена " + (afterCur.l.start - cur.l.end) + " мин"
+                        }
                     } else {
-                        "последний урок дня"
+                        rp + (if (rp.isEmpty()) "последний урок дня" else "последний урок")
                     }
                 )
                 setCountdown(views, cal, now, cur.l.end, "до конца")
@@ -395,15 +401,19 @@ class ScheduleWidget : AppWidgetProvider() {
                 views.setTextViewText(R.id.top_label, "СЛЕДУЮЩИЙ УРОК · №" + next.l.n)
                 views.setTextViewText(R.id.emoji, th.emoji)
                 views.setTextViewText(R.id.title, next.l.name + (if (Homework.has(context, isoAt(next.offset), next.l.n)) " 📝" else ""))
-                setRoom(views, next.l)
+                val rp = placeRoom(views, next.l)
                 views.setTextViewText(R.id.time, hm(next.l.start) + " – " + hm(next.l.end))
                 val afterNext = slots.firstOrNull { it.offset == next.offset && it.l.n == next.l.n + 1 }
                 views.setTextViewText(
                     R.id.break_info,
                     if (afterNext != null) {
-                        "перемена " + hm(next.l.end) + "–" + hm(afterNext.l.start) + " · " + (afterNext.l.start - next.l.end) + " мин"
+                        if (rp.isEmpty()) {
+                            "перемена " + hm(next.l.end) + "–" + hm(afterNext.l.start) + " · " + (afterNext.l.start - next.l.end) + " мин"
+                        } else {
+                            rp + "перемена " + (afterNext.l.start - next.l.end) + " мин"
+                        }
                     } else {
-                        "последний урок дня"
+                        rp + (if (rp.isEmpty()) "последний урок дня" else "последний урок")
                     }
                 )
                 if (next.offset == 0) {
@@ -446,13 +456,25 @@ class ScheduleWidget : AppWidgetProvider() {
             }
         }
 
-        private fun setRoom(views: RemoteViews, l: Lesson) {
+        /**
+         * Кабинет: у длинных названий (например, «Вероятность и статистика») шрифт меньше,
+         * а кабинет уходит в нижнюю строку, чтобы всё помещалось по высоте. Возвращает префикс для нижней строки.
+         */
+        private fun placeRoom(views: RemoteViews, l: Lesson): String {
+            val long = l.name.length > 14
+            views.setTextViewTextSize(R.id.title, TypedValue.COMPLEX_UNIT_SP, if (long) 14f else 16f)
             if (l.room.isEmpty()) {
                 views.setViewVisibility(R.id.room, View.GONE)
-            } else {
-                views.setViewVisibility(R.id.room, View.VISIBLE)
-                views.setTextViewText(R.id.room, "каб. " + l.room.replace("/", ", "))
+                return ""
             }
+            val text = "каб. " + l.room.replace("/", ", ")
+            if (long) {
+                views.setViewVisibility(R.id.room, View.GONE)
+                return text + " · "
+            }
+            views.setViewVisibility(R.id.room, View.VISIBLE)
+            views.setTextViewText(R.id.room, text)
+            return ""
         }
 
         /** Обратный отсчёт: тикает по секундам сам, даже если обновление виджета задержится. */
