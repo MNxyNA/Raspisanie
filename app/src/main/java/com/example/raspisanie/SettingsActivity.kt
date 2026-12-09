@@ -6,8 +6,10 @@ import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.text.InputType
 import android.view.Gravity
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -97,6 +99,14 @@ class SettingsActivity : Activity() {
         val editBtn = button("✏️ Изменить расписание и звонки", true)
         editBtn.setOnClickListener { startActivity(Intent(this, EditorActivity::class.java)) }
         root.addView(editBtn)
+        val shareBtn = button("Поделиться расписанием", false)
+        shareBtn.setOnClickListener { shareSchedule() }
+        root.addView(shareBtn)
+
+        root.addView(section("КАНИКУЛЫ И ДНИ БЕЗ УРОКОВ"))
+        val holBtn = button("Указать даты без уроков", false)
+        holBtn.setOnClickListener { editHolidays() }
+        root.addView(holBtn)
 
         root.addView(section("ДОМАШНИЕ ЗАДАНИЯ"))
         val hwBtn = button("Очистить все заметки к урокам", false)
@@ -118,7 +128,8 @@ class SettingsActivity : Activity() {
         val help = label(
             "Виджет: удерживайте палец на пустом месте рабочего стола → «Виджеты» → «Расписание».\n\n" +
                 "Стрелки ‹ › в виджете листают дни, нажатие на дату переключает список уроков и «сегодня».\n\n" +
-                "В приложении нажмите на урок, чтобы записать домашнее задание. У таких уроков в виджете появится значок 📝.",
+                "В приложении нажмите на урок, чтобы записать домашнее задание. У таких уроков в виджете появится значок 📝. " +
+                "Удерживайте урок, чтобы заменить его на конкретную дату.",
             13f, 0xCCFFFFFF.toInt(), false
         )
         root.addView(help)
@@ -132,6 +143,55 @@ class SettingsActivity : Activity() {
         scroll.addView(root)
         setContentView(scroll)
         styleChips()
+    }
+
+    private fun editHolidays() {
+        val box = LinearLayout(this)
+        box.setPadding(dp(20), dp(8), dp(20), 0)
+        val input = EditText(this)
+        input.setText(Schedule.holidaysText())
+        input.hint = "25.12.2026-11.01.2027"
+        input.minLines = 4
+        input.gravity = Gravity.TOP
+        input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        input.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        box.addView(input)
+        AlertDialog.Builder(this)
+            .setTitle("Дни без уроков")
+            .setMessage("Каждая дата или период с новой строки: 31.12.2026 или 25.12.2026-11.01.2027")
+            .setView(box)
+            .setPositiveButton("Сохранить") { _, _ ->
+                val bad = ArrayList<String>()
+                val keep = ArrayList<String>()
+                for (raw in input.text.toString().split("\n")) {
+                    val line = raw.trim()
+                    if (line.isEmpty()) continue
+                    if (Schedule.validHolidayLine(line)) keep.add(line) else bad.add(line)
+                }
+                Schedule.saveHolidays(this, keep.joinToString("\n"))
+                ScheduleWidget.refreshAll(this)
+                val msg = if (bad.isEmpty()) "Сохранено" else "Не понял строки: " + bad.joinToString("; ")
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun shareSchedule() {
+        val names = arrayOf("", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота")
+        val sb = StringBuilder("Расписание уроков\n")
+        for (iso in 1..6) {
+            sb.append("\n").append(names[iso]).append("\n")
+            for (l in Schedule.lessonsFor(iso)) {
+                sb.append(String.format("%d. %02d:%02d–%02d:%02d %s", l.n, l.start / 60, l.start % 60, l.end / 60, l.end % 60, l.name))
+                if (l.room.isNotEmpty()) sb.append(" (каб. ").append(l.room).append(")")
+                sb.append("\n")
+            }
+        }
+        val send = Intent(Intent.ACTION_SEND)
+        send.type = "text/plain"
+        send.putExtra(Intent.EXTRA_TEXT, sb.toString())
+        startActivity(Intent.createChooser(send, "Поделиться расписанием"))
     }
 
     private fun styleChips() {

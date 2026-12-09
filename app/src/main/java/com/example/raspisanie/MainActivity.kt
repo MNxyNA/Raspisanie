@@ -20,6 +20,7 @@ import java.util.Calendar
 class MainActivity : Activity() {
 
     private lateinit var list: LinearLayout
+    private lateinit var banner: TextView
     private val tabs = ArrayList<TextView>()
     private var selected = 1
 
@@ -67,6 +68,10 @@ class MainActivity : Activity() {
         header.addView(gear)
         root.addView(header)
 
+        banner = label("", 13f, 0xB3FFFFFF.toInt(), false)
+        banner.setPadding(0, dp(6), 0, 0)
+        root.addView(banner)
+
         val tabRow = LinearLayout(this)
         tabRow.orientation = LinearLayout.HORIZONTAL
         val trLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -94,7 +99,10 @@ class MainActivity : Activity() {
         list.orientation = LinearLayout.VERTICAL
         root.addView(list)
 
-        val hint = label("Нажмите на урок, чтобы записать домашнее задание.", 12f, 0x99FFFFFF.toInt(), false)
+        val hint = label(
+            "Нажмите на урок — домашнее задание. Удерживайте — замена урока на эту дату.",
+            12f, 0x99FFFFFF.toInt(), false
+        )
         hint.setPadding(0, dp(8), 0, 0)
         root.addView(hint)
 
@@ -137,7 +145,73 @@ class MainActivity : Activity() {
             .show()
     }
 
+    /** Дата ближайшего дня недели с номером sel (сегодня, если совпадает). */
+    private fun dateFor(sel: Int): Calendar {
+        val c = Calendar.getInstance()
+        val dow = c.get(Calendar.DAY_OF_WEEK)
+        val todayIso = if (dow == Calendar.SUNDAY) 7 else dow - 1
+        c.add(Calendar.DAY_OF_YEAR, (sel - todayIso + 7) % 7)
+        return c
+    }
+
+    private fun updateBanner() {
+        val months = arrayOf(
+            "января", "февраля", "марта", "апреля", "мая", "июня",
+            "июля", "августа", "сентября", "октября", "ноября", "декабря"
+        )
+        val names = arrayOf("воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота")
+        val date = dateFor(selected)
+        val parts = ArrayList<String>()
+        parts.add(names[date.get(Calendar.DAY_OF_WEEK) - 1] + ", " + date.get(Calendar.DAY_OF_MONTH) + " " + months[date.get(Calendar.MONTH)])
+        if (Schedule.isOff(date)) parts.add("уроков нет")
+
+        val c = Calendar.getInstance()
+        val dow = c.get(Calendar.DAY_OF_WEEK)
+        val todayIso = if (dow == Calendar.SUNDAY) 7 else dow - 1
+        c.add(Calendar.DAY_OF_YEAR, 1 - todayIso)
+        var total = 0
+        for (i in 0..5) {
+            total += Schedule.lessonsOn(c).size
+            c.add(Calendar.DAY_OF_YEAR, 1)
+        }
+        parts.add("уроков на неделе: " + total)
+
+        val toOff = Schedule.daysToNextOff()
+        if (toOff != null) {
+            parts.add(if (toOff == 0) "сегодня каникулы" else "до каникул: " + toOff + " дн.")
+        }
+        banner.text = parts.joinToString(" · ")
+    }
+
+    private fun editSub(l: Lesson, date: Calendar) {
+        val box = LinearLayout(this)
+        box.setPadding(dp(20), dp(8), dp(20), 0)
+        val input = EditText(this)
+        input.setText(if (l.room.isEmpty()) l.name else l.name + " (" + l.room + ")")
+        input.hint = "Например: Алгебра (43)"
+        input.inputType = InputType.TYPE_CLASS_TEXT
+        input.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        box.addView(input)
+        AlertDialog.Builder(this)
+            .setTitle("Замена " + date.get(Calendar.DAY_OF_MONTH) + "." + String.format("%02d", date.get(Calendar.MONTH) + 1))
+            .setMessage("Действует только на эту дату.")
+            .setView(box)
+            .setPositiveButton("Сохранить") { _, _ ->
+                Schedule.setSub(this, date, l.n, input.text.toString())
+                render()
+                ScheduleWidget.refreshAll(this)
+            }
+            .setNeutralButton("Как обычно") { _, _ ->
+                Schedule.setSub(this, date, l.n, null)
+                render()
+                ScheduleWidget.refreshAll(this)
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
     private fun render() {
+        updateBanner()
         for (i in tabs.indices) {
             val on = (i + 1) == selected
             val bg = GradientDrawable()
@@ -151,7 +225,8 @@ class MainActivity : Activity() {
         val nowMin = calNow.get(Calendar.HOUR_OF_DAY) * 60 + calNow.get(Calendar.MINUTE)
         val dowNow = calNow.get(Calendar.DAY_OF_WEEK)
         val todayIso = if (dowNow == Calendar.SUNDAY) 7 else dowNow - 1
-        val dayLessons = Schedule.lessonsFor(selected)
+        val date = dateFor(selected)
+        val dayLessons = Schedule.lessonsOn(date)
         for ((idx, l) in dayLessons.withIndex()) {
             val th = themeFor(l.name)
             val card = LinearLayout(this)
@@ -172,6 +247,10 @@ class MainActivity : Activity() {
             lp.bottomMargin = dp(8)
             card.layoutParams = lp
             card.setOnClickListener { editHomework(l) }
+            card.setOnLongClickListener {
+                editSub(l, date)
+                true
+            }
 
             val emoji = label(th.emoji, 26f, 0xFFFFFFFF.toInt(), false)
             emoji.setPadding(0, 0, dp(12), 0)

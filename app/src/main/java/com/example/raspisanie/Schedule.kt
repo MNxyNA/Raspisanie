@@ -2,6 +2,7 @@ package com.example.raspisanie
 
 import android.content.Context
 import android.content.SharedPreferences
+import java.util.Calendar
 
 data class Lesson(val n: Int, val name: String, val room: String, val start: Int, val end: Int)
 
@@ -72,6 +73,96 @@ object Schedule {
     private fun minutes(t: String): Int {
         val p = t.trim().split(":")
         return p[0].trim().toInt() * 60 + p[1].trim().toInt()
+    }
+
+    fun isoOf(cal: Calendar): Int {
+        val dow = cal.get(Calendar.DAY_OF_WEEK)
+        return if (dow == Calendar.SUNDAY) 7 else dow - 1
+    }
+
+    fun dateKey(cal: Calendar): Int =
+        cal.get(Calendar.YEAR) * 10000 + (cal.get(Calendar.MONTH) + 1) * 100 + cal.get(Calendar.DAY_OF_MONTH)
+
+    // ---------- каникулы и дни без уроков ----------
+
+    fun holidaysText(): String = prefs?.getString("holidays", "") ?: ""
+
+    fun saveHolidays(context: Context, text: String) {
+        use(context)
+        prefs!!.edit().putString("holidays", text).apply()
+    }
+
+    private val DATE = Regex("^(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})$")
+
+    private fun parseDate(s: String): Int? {
+        val m = DATE.find(s.trim()) ?: return null
+        val d = m.groupValues[1].toInt()
+        val mo = m.groupValues[2].toInt()
+        val y = m.groupValues[3].toInt()
+        if (d !in 1..31 || mo !in 1..12) return null
+        return y * 10000 + mo * 100 + d
+    }
+
+    fun validHolidayLine(line: String): Boolean {
+        val parts = line.split(Regex("\\s*[-–—]\\s*"))
+        return parts.size in 1..2 && parts.all { parseDate(it) != null }
+    }
+
+    private fun holidayRanges(): List<Pair<Int, Int>> {
+        val out = ArrayList<Pair<Int, Int>>()
+        for (line in lines(holidaysText())) {
+            val parts = line.split(Regex("\\s*[-–—]\\s*"))
+            val a = parseDate(parts[0]) ?: continue
+            val b = if (parts.size > 1) (parseDate(parts[1]) ?: continue) else a
+            out.add(Pair(minOf(a, b), maxOf(a, b)))
+        }
+        return out
+    }
+
+    fun isOff(cal: Calendar): Boolean {
+        val k = dateKey(cal)
+        for ((a, b) in holidayRanges()) {
+            if (k in a..b) return true
+        }
+        return false
+    }
+
+    /** Через сколько дней ближайший день без уроков (0 — сегодня). null — если не задано. */
+    fun daysToNextOff(): Int? {
+        if (holidayRanges().isEmpty()) return null
+        val c = Calendar.getInstance()
+        for (i in 0..366) {
+            if (isOff(c)) return i
+            c.add(Calendar.DAY_OF_YEAR, 1)
+        }
+        return null
+    }
+
+    // ---------- замены на конкретную дату ----------
+
+    fun subText(cal: Calendar, n: Int): String? =
+        prefs?.getString("sub_" + dateKey(cal) + "_" + n, null)
+
+    fun setSub(context: Context, cal: Calendar, n: Int, text: String?) {
+        use(context)
+        val e = prefs!!.edit()
+        val key = "sub_" + dateKey(cal) + "_" + n
+        if (text == null || text.isBlank()) e.remove(key) else e.putString(key, text.trim())
+        e.apply()
+    }
+
+    /** Уроки на конкретную дату: с учётом каникул и замен. */
+    fun lessonsOn(cal: Calendar): List<Lesson> {
+        if (isOff(cal)) return emptyList()
+        return lessonsFor(isoOf(cal)).map { l ->
+            val sub = subText(cal, l.n)
+            if (sub == null) {
+                l
+            } else {
+                val m = ROOM.find(sub)
+                Lesson(l.n, m?.groupValues?.get(1) ?: sub, m?.groupValues?.get(2) ?: "", l.start, l.end)
+            }
+        }
     }
 
     /** isoDay: 1 = понедельник ... 7 = воскресенье */
