@@ -10,7 +10,7 @@
         android:pathData="M32,30h44a6,6 0 0 1 6,6v36a6,6 0 0 1 -6,6h-44a6,6 0 0 1 -6,-6v-36a6,6 0 0 1 6,-6z" />
     <!-- золотая строка: текущий урок -->
     <path
-        android:fillColor="#FFF2B01E"
+        android:fillColor="#FFE8C77D"
         android:pathData="M34,38h40a3,3 0 0 1 3,3v6a3,3 0 0 1 -3,3h-40a3,3 0 0 1 -3,-3v-6a3,3 0 0 1 3,-3z" />
     <!-- остальные уроки -->
     <path

@@ -59,6 +59,7 @@ class ScheduleWidget : AppWidgetProvider() {
     override fun onDisabled(context: Context) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         am.cancel(tickIntent(context))
+        am.cancel(actionIntent(context, ACTION_TICK, 4))
     }
 
     private class Slot(val offset: Int, val l: Lesson)
@@ -76,7 +77,7 @@ class ScheduleWidget : AppWidgetProvider() {
             "января", "февраля", "марта", "апреля", "мая", "июня",
             "июля", "августа", "сентября", "октября", "ноября", "декабря"
         )
-        private val GOLD = 0xFFFFD479.toInt()
+        private val GOLD = 0xFFE8C77D.toInt()
         private val SOFT = 0xB3FFFFFF.toInt()
 
         // ---------- состояние (какой день листаем) ----------
@@ -154,41 +155,47 @@ class ScheduleWidget : AppWidgetProvider() {
 
         private fun tickIntent(context: Context): PendingIntent = actionIntent(context, ACTION_TICK, 0)
 
-        private fun scheduleNext(context: Context) {
-            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val nowMs = System.currentTimeMillis()
-            // Обычное обновление раз в минуту (система может слегка сдвигать его).
-            val minute = (nowMs / 60000 + 1) * 60000 + 500
-            am.setAndAllowWhileIdle(AlarmManager.RTC, minute, tickIntent(context))
-            // Точное обновление ровно в начало/конец урока, чтобы отсчёт не уходил в минус.
-            val t = boundaryMs(nowMs) ?: return
-            val pi = actionIntent(context, ACTION_TICK, 4)
-            try {
-                if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
-                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, pi)
-                } else {
-                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, pi)
+        /** Ближайший момент, когда меняется состояние: начало или конец урока (в мс). */
+        private fun nextBoundaryMillis(): Long? {
+            val cal = Calendar.getInstance()
+            val now = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+            for (offset in 0..8) {
+                val d = cal.clone() as Calendar
+                d.add(Calendar.DAY_OF_YEAR, offset)
+                var best = -1
+                for (l in Schedule.lessonsOn(d)) {
+                    for (t in intArrayOf(l.start, l.end)) {
+                        if ((offset > 0 || t > now) && (best < 0 || t < best)) best = t
+                    }
                 }
-            } catch (e: SecurityException) {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, pi)
+                if (best >= 0) {
+                    d.set(Calendar.HOUR_OF_DAY, best / 60)
+                    d.set(Calendar.MINUTE, best % 60)
+                    d.set(Calendar.SECOND, 0)
+                    d.set(Calendar.MILLISECOND, 0)
+                    return d.timeInMillis
+                }
             }
+            return null
         }
 
-        /** Ближайший сегодня момент начала или конца урока (+1 с, чтобы точно попасть в новую минуту). */
-        private fun boundaryMs(nowMs: Long): Long? {
-            val cal = Calendar.getInstance()
-            cal.timeInMillis = nowMs
-            val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
-            var best = Int.MAX_VALUE
-            for (l in Schedule.lessonsFor(isoOf(cal))) {
-                for (m in intArrayOf(l.start, l.end)) if (m > nowMin && m < best) best = m
+        private fun scheduleNext(context: Context) {
+            Schedule.use(context)
+            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            // 1) Каждую минуту: обычное обновление.
+            val next = (System.currentTimeMillis() / 60000 + 1) * 60000
+            am.setAndAllowWhileIdle(AlarmManager.RTC, next, tickIntent(context))
+            // 2) Точно в момент начала/конца урока: чтобы отсчёт не уходил в минус.
+            val boundary = nextBoundaryMillis()
+            if (boundary != null) {
+                val pi = actionIntent(context, ACTION_TICK, 4)
+                val exactOk = if (Build.VERSION.SDK_INT >= 31) am.canScheduleExactAlarms() else true
+                if (exactOk) {
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, boundary, pi)
+                } else {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, boundary, pi)
+                }
             }
-            if (best == Int.MAX_VALUE) return null
-            cal.set(Calendar.HOUR_OF_DAY, 0)
-            cal.set(Calendar.MINUTE, 0)
-            cal.set(Calendar.SECOND, 0)
-            cal.set(Calendar.MILLISECOND, 0)
-            return cal.timeInMillis + best * 60000L + 1000L
         }
 
         // ---------- вспомогательное ----------
@@ -208,6 +215,7 @@ class ScheduleWidget : AppWidgetProvider() {
         // ---------- сборка виджета ----------
 
         private fun build(context: Context, heightDp: Int): RemoteViews {
+            Schedule.use(context)
             val cal = Calendar.getInstance()
             val now = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
             val state = readState(context)
@@ -232,7 +240,7 @@ class ScheduleWidget : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.nav_title, actionIntent(context, ACTION_TOGGLE, 3))
 
             if (state.offset != 0 || state.listMode) {
-                fillList(context, views, isoOf(shown), state.offset, now, heightDp)
+                fillList(context, views, shown, state.offset, now, heightDp)
             } else {
                 fillLive(context, views, cal, now, heightDp)
             }
@@ -240,17 +248,17 @@ class ScheduleWidget : AppWidgetProvider() {
         }
 
         /** Список уроков выбранного дня. Если не хватает места, показываются ближайшие уроки. */
-        private fun fillList(context: Context, views: RemoteViews, iso: Int, offset: Int, now: Int, heightDp: Int) {
+        private fun fillList(context: Context, views: RemoteViews, day: Calendar, offset: Int, now: Int, heightDp: Int) {
             views.setViewVisibility(R.id.live, View.GONE)
             views.setViewVisibility(R.id.list, View.VISIBLE)
-            val lessons = Schedule.lessonsFor(iso)
+            val lessons = Schedule.lessonsOn(day)
             val cur = if (offset == 0) lessons.firstOrNull { now >= it.start && now < it.end } else null
             if (cur != null) views.setInt(R.id.root, "setBackgroundResource", Glass.bg(context, themeFor(cur.name).key))
 
             if (lessons.isEmpty()) {
                 val row = RemoteViews(context.packageName, R.layout.list_row)
                 row.setTextViewText(R.id.lemoji, "🎉")
-                row.setTextViewText(R.id.lname, "Уроков нет")
+                row.setTextViewText(R.id.lname, if (Schedule.isOff(day)) "Каникулы · уроков нет" else "Уроков нет")
                 row.setTextViewText(R.id.ltime, "")
                 row.setViewVisibility(R.id.lbreak, View.GONE)
                 views.addView(R.id.list, row)
@@ -270,7 +278,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 val th = themeFor(l.name)
                 val row = RemoteViews(context.packageName, R.layout.list_row)
                 row.setTextViewText(R.id.lemoji, th.emoji)
-                row.setTextViewText(R.id.lname, l.name + roomPart(l))
+                row.setTextViewText(R.id.lname, l.name + (if (Homework.has(context, isoOf(day), l.n)) " 📝" else "") + roomPart(l))
                 row.setTextViewText(R.id.ltime, hm(l.start) + "–" + hm(l.end))
                 val after = lessons.firstOrNull { it.n == l.n + 1 }
                 if (after != null) {
@@ -300,7 +308,7 @@ class ScheduleWidget : AppWidgetProvider() {
             for (offset in 0..7) {
                 val d = cal.clone() as Calendar
                 d.add(Calendar.DAY_OF_YEAR, offset)
-                for (l in Schedule.lessonsFor(isoOf(d))) slots.add(Slot(offset, l))
+                for (l in Schedule.lessonsOn(d)) slots.add(Slot(offset, l))
             }
 
             val curIdx = slots.indexOfFirst { it.offset == 0 && now >= it.l.start && now < it.l.end }
@@ -333,7 +341,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 views.setInt(R.id.root, "setBackgroundResource", Glass.bg(context, th.key))
                 views.setTextViewText(R.id.top_label, "СЕЙЧАС · №" + cur.l.n)
                 views.setTextViewText(R.id.emoji, th.emoji)
-                views.setTextViewText(R.id.title, cur.l.name)
+                views.setTextViewText(R.id.title, cur.l.name + (if (Homework.has(context, isoAt(cur.offset), cur.l.n)) " 📝" else ""))
                 setRoom(views, cur.l)
                 views.setTextViewText(R.id.time, hm(cur.l.start) + " – " + hm(cur.l.end))
                 val afterCur = slots.firstOrNull { it.offset == 0 && it.l.n == cur.l.n + 1 }
@@ -370,7 +378,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 views.setTextViewText(R.id.emoji, "🎉")
                 views.setTextViewText(
                     R.id.title,
-                    if (Schedule.lessonsFor(todayIso).isEmpty()) "Сегодня уроков нет" else "Уроки закончились"
+                    if (Schedule.isOff(cal)) "Сегодня каникулы" else if (Schedule.lessonsOn(cal).isEmpty()) "Сегодня уроков нет" else "Уроки закончились"
                 )
                 views.setViewVisibility(R.id.room, View.GONE)
                 val dayName = if (next.offset == 1) "Завтра" else DAYS_SHORT[(todayIso + next.offset) % 7]
@@ -385,7 +393,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 views.setInt(R.id.root, "setBackgroundResource", Glass.bg(context, th.key))
                 views.setTextViewText(R.id.top_label, "СЛЕДУЮЩИЙ УРОК · №" + next.l.n)
                 views.setTextViewText(R.id.emoji, th.emoji)
-                views.setTextViewText(R.id.title, next.l.name)
+                views.setTextViewText(R.id.title, next.l.name + (if (Homework.has(context, isoAt(next.offset), next.l.n)) " 📝" else ""))
                 setRoom(views, next.l)
                 views.setTextViewText(R.id.time, hm(next.l.start) + " – " + hm(next.l.end))
                 val afterNext = slots.firstOrNull { it.offset == next.offset && it.l.n == next.l.n + 1 }
