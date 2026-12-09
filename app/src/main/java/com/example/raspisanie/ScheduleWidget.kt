@@ -173,7 +173,8 @@ class ScheduleWidget : AppWidgetProvider() {
                     d.set(Calendar.MINUTE, best % 60)
                     d.set(Calendar.SECOND, 0)
                     d.set(Calendar.MILLISECOND, 0)
-                    return d.timeInMillis
+                    // +1 с: чтобы будильник не сработал на миллисекунды раньше границы и виджет не остался со старой минутой.
+                    return d.timeInMillis + 1000L
                 }
             }
             return null
