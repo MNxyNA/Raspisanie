@@ -203,7 +203,7 @@
                 android:layout_marginTop="4dp"
                 android:maxHeight="5dp"
                 android:minHeight="5dp"
-                android:progressBackgroundTint="#55FFFFFF"
+                android:progressBackgroundTint="#22FFFFFF"
                 android:progressTint="#FFE8C77D" />
         </LinearLayout>
 

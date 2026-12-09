@@ -239,7 +239,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 val th = themeFor(l.name)
                 val row = RemoteViews(context.packageName, R.layout.list_row)
                 row.setTextViewText(R.id.lemoji, th.emoji)
-                row.setTextViewText(R.id.lname, l.name + roomPart(l))
+                row.setTextViewText(R.id.lname, l.name + (if (Homework.has(context, iso, l.n)) " 📝" else "") + roomPart(l))
                 row.setTextViewText(R.id.ltime, hm(l.start) + "–" + hm(l.end))
                 val after = lessons.firstOrNull { it.n == l.n + 1 }
                 if (after != null) {
@@ -302,7 +302,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 views.setInt(R.id.root, "setBackgroundResource", Glass.bg(context, th.key))
                 views.setTextViewText(R.id.top_label, "СЕЙЧАС · №" + cur.l.n)
                 views.setTextViewText(R.id.emoji, th.emoji)
-                views.setTextViewText(R.id.title, cur.l.name)
+                views.setTextViewText(R.id.title, cur.l.name + (if (Homework.has(context, isoAt(cur.offset), cur.l.n)) " 📝" else ""))
                 setRoom(views, cur.l)
                 views.setTextViewText(R.id.time, hm(cur.l.start) + " – " + hm(cur.l.end))
                 val afterCur = slots.firstOrNull { it.offset == 0 && it.l.n == cur.l.n + 1 }
@@ -354,7 +354,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 views.setInt(R.id.root, "setBackgroundResource", Glass.bg(context, th.key))
                 views.setTextViewText(R.id.top_label, "СЛЕДУЮЩИЙ УРОК · №" + next.l.n)
                 views.setTextViewText(R.id.emoji, th.emoji)
-                views.setTextViewText(R.id.title, next.l.name)
+                views.setTextViewText(R.id.title, next.l.name + (if (Homework.has(context, isoAt(next.offset), next.l.n)) " 📝" else ""))
                 setRoom(views, next.l)
                 views.setTextViewText(R.id.time, hm(next.l.start) + " – " + hm(next.l.end))
                 val afterNext = slots.firstOrNull { it.offset == next.offset && it.l.n == next.l.n + 1 }

@@ -74,6 +74,7 @@ class EditorActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Look.apply(this)
         Schedule.use(this)
 
         val scroll = ScrollView(this)

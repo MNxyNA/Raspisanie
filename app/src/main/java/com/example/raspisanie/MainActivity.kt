@@ -1,13 +1,17 @@
 package com.example.raspisanie
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.os.Bundle
+import android.text.InputType
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -17,7 +21,6 @@ class MainActivity : Activity() {
 
     private lateinit var list: LinearLayout
     private val tabs = ArrayList<TextView>()
-    private val glassChips = ArrayList<TextView>()
     private var selected = 1
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -33,6 +36,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Look.apply(this)
         Schedule.use(this)
 
         val dow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
@@ -40,28 +44,28 @@ class MainActivity : Activity() {
         selected = if (iso in 1..6) iso else 1
 
         val scroll = ScrollView(this)
-        scroll.background = GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            intArrayOf(0xFF14161A.toInt(), 0xFF22262E.toInt())
-        )
+        scroll.background = Look.background()
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.setPadding(dp(16), dp(40), dp(16), dp(24))
 
-        root.addView(label("Расписание", 26f, 0xFFFFFFFF.toInt(), true))
-
-        val editBtn = label("✏️ Изменить расписание", 14f, 0xFF141416.toInt(), true)
-        editBtn.gravity = Gravity.CENTER
-        editBtn.setPadding(dp(16), dp(10), dp(16), dp(10))
-        val editBg = GradientDrawable()
-        editBg.cornerRadius = dp(18).toFloat()
-        editBg.setColor(0xFFE8C77D.toInt())
-        editBtn.background = editBg
-        val editLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        editLp.topMargin = dp(10)
-        editBtn.layoutParams = editLp
-        editBtn.setOnClickListener { startActivity(Intent(this, EditorActivity::class.java)) }
-        root.addView(editBtn)
+        // Шапка: название и кнопка «Настройки»
+        val header = LinearLayout(this)
+        header.orientation = LinearLayout.HORIZONTAL
+        header.gravity = Gravity.CENTER_VERTICAL
+        val title = label("Расписание", 26f, 0xFFFFFFFF.toInt(), true)
+        title.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        header.addView(title)
+        val gear = label("⚙", 22f, 0xFFFFFFFF.toInt(), false)
+        gear.gravity = Gravity.CENTER
+        val gearBg = GradientDrawable()
+        gearBg.shape = GradientDrawable.OVAL
+        gearBg.setColor(0x26FFFFFF)
+        gear.background = gearBg
+        gear.layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+        gear.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
+        header.addView(gear)
+        root.addView(header)
 
         val tabRow = LinearLayout(this)
         tabRow.orientation = LinearLayout.HORIZONTAL
@@ -90,35 +94,8 @@ class MainActivity : Activity() {
         list.orientation = LinearLayout.VERTICAL
         root.addView(list)
 
-        val glassTitle = label("Прозрачность виджета", 13f, 0x99FFFFFF.toInt(), false)
-        glassTitle.setPadding(0, dp(16), 0, dp(8))
-        root.addView(glassTitle)
-        val glassRow = LinearLayout(this)
-        glassRow.orientation = LinearLayout.HORIZONTAL
-        val glassNames = arrayOf("Стекло", "Баланс", "Плотный")
-        for (i in glassNames.indices) {
-            val chip = label(glassNames[i], 14f, 0xFFFFFFFF.toInt(), true)
-            chip.gravity = Gravity.CENTER
-            chip.setPadding(0, dp(10), 0, dp(10))
-            val clp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            clp.rightMargin = dp(4)
-            chip.layoutParams = clp
-            chip.setOnClickListener {
-                Glass.setLevel(this, i)
-                render()
-                ScheduleWidget.refreshAll(this)
-            }
-            glassChips.add(chip)
-            glassRow.addView(chip)
-        }
-        root.addView(glassRow)
-
-        val hint = label(
-            "Виджет: удерживайте палец на пустом месте рабочего стола, выберите «Виджеты» → «Расписание». " +
-                "Стрелки ‹ › в виджете листают дни, нажатие на дату переключает список уроков и «сегодня».",
-            12f, 0x99FFFFFF.toInt(), false
-        )
-        hint.setPadding(0, dp(16), 0, 0)
+        val hint = label("Нажмите на урок, чтобы записать домашнее задание.", 12f, 0x99FFFFFF.toInt(), false)
+        hint.setPadding(0, dp(8), 0, 0)
         root.addView(hint)
 
         scroll.addView(root)
@@ -132,6 +109,34 @@ class MainActivity : Activity() {
         if (::list.isInitialized) render()
     }
 
+    private fun editHomework(l: Lesson) {
+        val box = LinearLayout(this)
+        box.setPadding(dp(20), dp(8), dp(20), 0)
+        val input = EditText(this)
+        input.setText(Homework.get(this, selected, l.n))
+        input.hint = "Что задано?"
+        input.minLines = 3
+        input.gravity = Gravity.TOP
+        input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        input.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        box.addView(input)
+        AlertDialog.Builder(this)
+            .setTitle("ДЗ: " + l.name)
+            .setView(box)
+            .setPositiveButton("Сохранить") { _, _ ->
+                Homework.set(this, selected, l.n, input.text.toString())
+                render()
+                ScheduleWidget.refreshAll(this)
+            }
+            .setNeutralButton("Выполнено") { _, _ ->
+                Homework.set(this, selected, l.n, "")
+                render()
+                ScheduleWidget.refreshAll(this)
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
     private fun render() {
         for (i in tabs.indices) {
             val on = (i + 1) == selected
@@ -140,15 +145,6 @@ class MainActivity : Activity() {
             bg.setColor(if (on) 0xFFE8C77D.toInt() else 0x22FFFFFF)
             tabs[i].background = bg
             tabs[i].setTextColor(if (on) 0xFF141416.toInt() else 0xFFFFFFFF.toInt())
-        }
-        val level = Glass.level(this)
-        for (i in glassChips.indices) {
-            val on = i == level
-            val chipBg = GradientDrawable()
-            chipBg.cornerRadius = dp(18).toFloat()
-            chipBg.setColor(if (on) 0xFFE8C77D.toInt() else 0x22FFFFFF)
-            glassChips[i].background = chipBg
-            glassChips[i].setTextColor(if (on) 0xFF141416.toInt() else 0xFFFFFFFF.toInt())
         }
         list.removeAllViews()
         val calNow = Calendar.getInstance()
@@ -175,6 +171,7 @@ class MainActivity : Activity() {
             val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             lp.bottomMargin = dp(8)
             card.layoutParams = lp
+            card.setOnClickListener { editHomework(l) }
 
             val emoji = label(th.emoji, 26f, 0xFFFFFFFF.toInt(), false)
             emoji.setPadding(0, 0, dp(12), 0)
@@ -185,7 +182,15 @@ class MainActivity : Activity() {
             col.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             col.addView(label(l.name, 16f, 0xFFFFFFFF.toInt(), true))
             if (l.room.isNotEmpty()) {
-                col.addView(label("каб. " + l.room, 12f, 0xCCFFFFFF.toInt(), false))
+                col.addView(label("каб. " + l.room.replace("/", ", "), 12f, 0xCCFFFFFF.toInt(), false))
+            }
+            val hw = Homework.get(this, selected, l.n)
+            if (hw.isNotEmpty()) {
+                val hwView = label("📝 " + hw, 12f, 0xFFE8C77D.toInt(), false)
+                hwView.maxLines = 2
+                hwView.ellipsize = TextUtils.TruncateAt.END
+                hwView.setPadding(0, dp(4), 0, 0)
+                col.addView(hwView)
             }
             card.addView(col)
 
