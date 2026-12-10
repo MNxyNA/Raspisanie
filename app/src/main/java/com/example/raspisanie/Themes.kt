@@ -16,7 +16,7 @@ object Glass {
     }
 
     fun bg(context: Context, key: String): Int {
-        val id = context.resources.getIdentifier("bg_" + key + "_" + level(context), "drawable", context.packageName)
+        val id = context.resources.getIdentifier("bg_" + (if (Look.uniform(context)) "default" else key) + "_" + level(context), "drawable", context.packageName)
         return if (id != 0) id else R.drawable.bg_default_1
     }
 }

@@ -10,8 +10,16 @@ import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.text.InputType
+import android.text.SpannableString
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import android.text.TextUtils
+import android.view.GestureDetector
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -24,9 +32,12 @@ class MainActivity : Activity() {
 
     private lateinit var list: LinearLayout
     private lateinit var banner: TextView
+    private lateinit var greeting: TextView
     private val tabs = ArrayList<TextView>()
     private var selected = 1
     private var lastShown = -1
+    private val dayNames = arrayOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб")
+    private lateinit var swipe: GestureDetector
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -49,7 +60,7 @@ class MainActivity : Activity() {
         selected = if (iso in 1..6) iso else 1
 
         val scroll = ScrollView(this)
-        scroll.background = Look.background()
+        scroll.background = Look.background(this)
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.setPadding(dp(16), dp(40), dp(16), dp(24))
@@ -70,6 +81,9 @@ class MainActivity : Activity() {
         gear.layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
         gear.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
         header.addView(gear)
+        greeting = label("", 13f, 0xB3FFFFFF.toInt(), false)
+        greeting.setPadding(0, 0, 0, dp(2))
+        root.addView(greeting)
         root.addView(header)
 
         banner = label("", 13f, 0xB3FFFFFF.toInt(), false)
@@ -82,9 +96,8 @@ class MainActivity : Activity() {
         trLp.topMargin = dp(14)
         trLp.bottomMargin = dp(12)
         tabRow.layoutParams = trLp
-        val names = arrayOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб")
-        for (i in names.indices) {
-            val tv = label(names[i], 15f, 0xFFFFFFFF.toInt(), true)
+        for (i in dayNames.indices) {
+            val tv = label(dayNames[i], 15f, 0xFFFFFFFF.toInt(), true)
             tv.gravity = Gravity.CENTER
             tv.setPadding(0, dp(8), 0, dp(8))
             val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -104,7 +117,7 @@ class MainActivity : Activity() {
         root.addView(list)
 
         val hint = label(
-            "Нажмите на урок — домашнее задание. Удерживайте — замена урока на эту дату.",
+            "Нажмите на урок — домашнее задание. Удерживайте — замена урока на эту дату. Свайп влево или вправо — другой день.",
             12f, 0x99FFFFFF.toInt(), false
         )
         hint.setPadding(0, dp(8), 0, 0)
@@ -112,8 +125,28 @@ class MainActivity : Activity() {
 
         scroll.addView(root)
         setContentView(scroll)
+        swipe = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+                if (e1 == null) return false
+                val dx = e2.x - e1.x
+                val dy = e2.y - e1.y
+                if (Math.abs(dx) > dp(80) && Math.abs(dx) > Math.abs(dy) * 2) {
+                    val target = if (dx < 0) selected + 1 else selected - 1
+                    if (target in 1..6) {
+                        selected = target
+                        list.post { render() }
+                    }
+                }
+                return false
+            }
+        })
         render()
         ScheduleWidget.refreshAll(this)
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (::swipe.isInitialized) swipe.onTouchEvent(ev)
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun onResume() {
@@ -179,12 +212,24 @@ class MainActivity : Activity() {
             c.add(Calendar.DAY_OF_YEAR, 1)
         }
         parts.add("уроков на неделе: " + total)
+        val ev = Events.next(this)
+        if (ev != null) parts.add("📅 " + ev.title + ": " + Events.daysText(ev.days))
 
         val toOff = Schedule.daysToNextOff()
         if (toOff != null) {
             parts.add(if (toOff == 0) "сегодня каникулы" else "до каникул: " + toOff + " дн.")
         }
-        banner.text = parts.joinToString(" · ")
+        val title = parts[0].replaceFirstChar { it.uppercase() }
+        val rest = parts.drop(1).joinToString(" · ")
+        val sb = SpannableStringBuilder(title)
+        sb.setSpan(RelativeSizeSpan(1.55f), 0, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        sb.setSpan(StyleSpan(Typeface.BOLD), 0, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        sb.setSpan(ForegroundColorSpan(0xFFFFFFFF.toInt()), 0, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (rest.isNotEmpty()) {
+            sb.append("\n")
+            sb.append(rest)
+        }
+        banner.text = sb
     }
 
     private fun editSub(l: Lesson, date: Calendar) {
@@ -214,8 +259,20 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun updateGreeting() {
+        val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val hello = when {
+            h < 5 -> "Доброй ночи"
+            h < 12 -> "Доброе утро"
+            h < 18 -> "Добрый день"
+            else -> "Добрый вечер"
+        }
+        greeting.text = hello + ", " + Look.userName(this) + " 👋"
+    }
+
     private fun render() {
         val accent = Look.accent(this)
+        updateGreeting()
         updateBanner()
         val calNow = Calendar.getInstance()
         val nowMin = calNow.get(Calendar.HOUR_OF_DAY) * 60 + calNow.get(Calendar.MINUTE)
@@ -231,6 +288,10 @@ class MainActivity : Activity() {
             if (!on && (i + 1) == todayIso) bg.setStroke(dp(1), accent)
             tabs[i].background = bg
             tabs[i].setTextColor(if (on) 0xFF141416.toInt() else 0xFFFFFFFF.toInt())
+            val dn = dayNames[i]
+            val tabText = SpannableString(dn + "\n" + dateFor(i + 1).get(Calendar.DAY_OF_MONTH))
+            tabText.setSpan(RelativeSizeSpan(0.8f), dn.length + 1, tabText.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            tabs[i].text = tabText
         }
 
         // Плавное появление карточек — только при смене дня, а не при каждом обновлении.

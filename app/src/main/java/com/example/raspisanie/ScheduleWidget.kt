@@ -246,6 +246,7 @@ class ScheduleWidget : AppWidgetProvider() {
             } else {
                 fillLive(context, views, cal, now, heightDp)
             }
+            applyLook(context, views)
             return views
         }
 
@@ -282,6 +283,9 @@ class ScheduleWidget : AppWidgetProvider() {
                 row.setTextViewText(R.id.lemoji, th.emoji)
                 row.setTextViewText(R.id.lname, l.name + (if (Homework.has(context, isoOf(day), l.n)) " 📝" else "") + roomPart(l))
                 row.setTextViewText(R.id.ltime, hm(l.start) + "–" + hm(l.end))
+                val lf = Look.textScale(context)
+                row.setTextViewTextSize(R.id.lname, TypedValue.COMPLEX_UNIT_SP, 13f * lf)
+                row.setTextViewTextSize(R.id.ltime, TypedValue.COMPLEX_UNIT_SP, 11f * lf)
                 val after = lessons.firstOrNull { it.n == l.n + 1 }
                 if (after != null) {
                     row.setTextViewText(R.id.lbreak, "перемена " + (after.start - l.end) + " мин")
@@ -289,7 +293,7 @@ class ScheduleWidget : AppWidgetProvider() {
                     row.setViewVisibility(R.id.lbreak, View.GONE)
                 }
                 if (cur != null && cur.n == l.n) {
-                    row.setInt(R.id.lrow, "setBackgroundResource", R.drawable.row_current)
+                    row.setInt(R.id.lrow, "setBackgroundResource", rowCurrentRes(context))
                 }
                 if (offset == 0 && now >= l.end) {
                     row.setTextColor(R.id.lname, 0x66FFFFFF)
@@ -328,7 +332,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 views.setTextViewText(R.id.break_info, "")
                 views.setTextViewText(R.id.when_, "Отдыхай!")
                 views.setViewVisibility(R.id.countdown, View.GONE)
-                views.setProgressBar(R.id.progress, 100, 0, false)
+                setProgress(context, views, 0)
                 return
             }
 
@@ -363,7 +367,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 setCountdown(views, cal, now, cur.l.end, "до конца")
                 val total = ((cur.l.end - cur.l.start) * 60).coerceAtLeast(1)
                 val passed = (secNow - cur.l.start * 60).coerceIn(0, total)
-                views.setProgressBar(R.id.progress, 100, passed * 100 / total, false)
+                setProgress(context, views, passed * 100 / total)
             } else if (onBreak && prev != null && next != null) {
                 val th = themeFor(next.l.name)
                 views.setInt(R.id.root, "setBackgroundResource", Glass.bg(context, th.key))
@@ -376,7 +380,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 setCountdown(views, cal, now, next.l.start, "до урока")
                 val total = ((next.l.start - prev.l.end) * 60).coerceAtLeast(1)
                 val passed = (secNow - prev.l.end * 60).coerceIn(0, total)
-                views.setProgressBar(R.id.progress, 100, passed * 100 / total, false)
+                setProgress(context, views, passed * 100 / total)
             } else if (next != null && next.offset > 0) {
                 // Сегодняшние уроки закончились (или их не было): итог дня и мелко ближайший урок.
                 val th = themeFor(next.l.name)
@@ -393,7 +397,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 views.setTextViewText(R.id.break_info, th.short + roomPart(next.l))
                 views.setTextViewText(R.id.when_, "")
                 views.setViewVisibility(R.id.countdown, View.GONE)
-                views.setProgressBar(R.id.progress, 100, 100, false)
+                setProgress(context, views, 100)
             } else if (next != null) {
                 // Уроки ещё не начались (или сегодня их нет): показываем ближайший урок.
                 val th = themeFor(next.l.name)
@@ -422,7 +426,7 @@ class ScheduleWidget : AppWidgetProvider() {
                     views.setViewVisibility(R.id.countdown, View.GONE)
                     views.setTextViewText(R.id.when_, if (next.offset == 1) "Завтра" else "В " + DAY_ACC[(todayIso + next.offset) % 7])
                 }
-                views.setProgressBar(R.id.progress, 100, 0, false)
+                setProgress(context, views, 0)
             }
 
             // ---------- правая панель: что будет дальше ----------
@@ -430,6 +434,7 @@ class ScheduleWidget : AppWidgetProvider() {
             if (cur == null && !onBreak && next != null && next.offset > 0) {
                 addLabel(context, views, "ДАЛЬШЕ", SOFT)
                 addRow(context, views, "Уроков больше нет", "отдыхай", SOFT)
+                addEvent(context, views, heightDp, 1)
                 return
             }
             val focusOffset = if (cur != null || onBreak) 0 else (next?.offset ?: 0)
@@ -442,6 +447,7 @@ class ScheduleWidget : AppWidgetProvider() {
             if (upcoming.isEmpty()) {
                 addLabel(context, views, "ДАЛЬШЕ", SOFT)
                 addRow(context, views, "Это последний урок", if (focusOffset == 0) "на сегодня" else "в этот день", SOFT)
+                addEvent(context, views, heightDp, 1)
                 return
             }
             val label = when (focusOffset) {
@@ -454,6 +460,46 @@ class ScheduleWidget : AppWidgetProvider() {
                 val t = themeFor(s.l.name)
                 addRow(context, views, t.emoji + " " + t.short, hm(s.l.start) + roomPart(s.l), SOFT)
             }
+            addEvent(context, views, heightDp, minOf(upcoming.size, n))
+        }
+
+        /** Ближайшее событие (ОГЭ, контрольная...), если в панели хватает места. */
+        private fun addEvent(context: Context, views: RemoteViews, heightDp: Int, rowsShown: Int) {
+            val ev = Events.next(context) ?: return
+            val used = 14 + 32 * rowsShown
+            if (heightDp - 84 - used < 46) return
+            addLabel(context, views, "СОБЫТИЕ", SOFT)
+            addRow(context, views, "📅 " + ev.title, Events.daysText(ev.days), SOFT)
+        }
+
+        private val PROGRESS_IDS = intArrayOf(R.id.progress_0, R.id.progress_1, R.id.progress_2, R.id.progress_3, R.id.progress_4)
+
+        /** Полоска прогресса дня цвета акцента (или скрыта, если выключена в настройках). */
+        private fun setProgress(context: Context, views: RemoteViews, value: Int) {
+            val idx = Look.accentIndex(context).coerceIn(0, PROGRESS_IDS.size - 1)
+            val show = Look.showProgress(context)
+            for (i in PROGRESS_IDS.indices) {
+                views.setViewVisibility(PROGRESS_IDS[i], if (show && i == idx) View.VISIBLE else View.GONE)
+            }
+            if (show) views.setProgressBar(PROGRESS_IDS[idx], 100, value, false)
+        }
+
+        private fun rowCurrentRes(context: Context): Int {
+            val id = context.resources.getIdentifier("row_current_" + Look.accentIndex(context), "drawable", context.packageName)
+            return if (id != 0) id else R.drawable.row_current
+        }
+
+        /** Цвет акцента и размер текста — по настройкам. */
+        private fun applyLook(context: Context, views: RemoteViews) {
+            val accent = Look.accent(context)
+            val f = Look.textScale(context)
+            views.setTextColor(R.id.when_, accent)
+            views.setTextColor(R.id.countdown, accent)
+            views.setTextViewTextSize(R.id.time, TypedValue.COMPLEX_UNIT_SP, 22f * f)
+            views.setTextViewTextSize(R.id.countdown, TypedValue.COMPLEX_UNIT_SP, 17f * f)
+            views.setTextViewTextSize(R.id.when_, TypedValue.COMPLEX_UNIT_SP, 12f * f)
+            views.setTextViewTextSize(R.id.break_info, TypedValue.COMPLEX_UNIT_SP, 11f * f)
+            views.setTextViewTextSize(R.id.nav_title, TypedValue.COMPLEX_UNIT_SP, 13f * f)
         }
 
         /**
@@ -497,6 +543,9 @@ class ScheduleWidget : AppWidgetProvider() {
         private fun addRow(context: Context, views: RemoteViews, name: String, info: String, color: Int) {
             val r = RemoteViews(context.packageName, R.layout.panel_row)
             r.setTextViewText(R.id.pn, name)
+            val pf = Look.textScale(context)
+            r.setTextViewTextSize(R.id.pn, TypedValue.COMPLEX_UNIT_SP, 11f * pf)
+            r.setTextViewTextSize(R.id.pt, TypedValue.COMPLEX_UNIT_SP, 10f * pf)
             r.setTextViewText(R.id.pt, info)
             r.setTextColor(R.id.pt, color)
             views.addView(R.id.panel, r)

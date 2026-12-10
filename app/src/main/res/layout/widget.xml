@@ -196,7 +196,7 @@
             </LinearLayout>
 
             <ProgressBar
-                android:id="@+id/progress"
+                android:id="@+id/progress_0"
                 style="?android:attr/progressBarStyleHorizontal"
                 android:layout_width="match_parent"
                 android:layout_height="5dp"
@@ -205,6 +205,50 @@
                 android:minHeight="5dp"
                 android:progressBackgroundTint="#22FFFFFF"
                 android:progressTint="#FFE8C77D" />
+            <ProgressBar
+                android:id="@+id/progress_1"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="5dp"
+                android:layout_marginTop="4dp"
+                android:maxHeight="5dp"
+                android:minHeight="5dp"
+                android:progressBackgroundTint="#22FFFFFF"
+                android:progressTint="#FF7FD6B0"
+                android:visibility="gone" />
+            <ProgressBar
+                android:id="@+id/progress_2"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="5dp"
+                android:layout_marginTop="4dp"
+                android:maxHeight="5dp"
+                android:minHeight="5dp"
+                android:progressBackgroundTint="#22FFFFFF"
+                android:progressTint="#FF7DB8FF"
+                android:visibility="gone" />
+            <ProgressBar
+                android:id="@+id/progress_3"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="5dp"
+                android:layout_marginTop="4dp"
+                android:maxHeight="5dp"
+                android:minHeight="5dp"
+                android:progressBackgroundTint="#22FFFFFF"
+                android:progressTint="#FFFF9EC0"
+                android:visibility="gone" />
+            <ProgressBar
+                android:id="@+id/progress_4"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="5dp"
+                android:layout_marginTop="4dp"
+                android:maxHeight="5dp"
+                android:minHeight="5dp"
+                android:progressBackgroundTint="#22FFFFFF"
+                android:progressTint="#FFB79CFF"
+                android:visibility="gone" />
         </LinearLayout>
 
         <LinearLayout
