@@ -472,7 +472,9 @@ class ScheduleWidget : AppWidgetProvider() {
             addRow(context, views, "📅 " + ev.title, Events.daysText(ev.days), SOFT)
         }
 
-        private val PROGRESS_IDS = intArrayOf(R.id.progress_0, R.id.progress_1, R.id.progress_2, R.id.progress_3, R.id.progress_4)
+        private val PROGRESS_IDS = intArrayOf(R.id.progress_0, R.id.progress_1, R.id.progress_2, R.id.progress_3, R.id.progress_4,
+            R.id.progress_5, R.id.progress_6, R.id.progress_7
+        )
 
         /** Полоска прогресса дня цвета акцента (или скрыта, если выключена в настройках). */
         private fun setProgress(context: Context, views: RemoteViews, value: Int) {

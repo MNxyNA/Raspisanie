@@ -104,8 +104,8 @@ class EditorActivity : Activity() {
         }
 
         root.addView(header("ЗВОНКИ"))
-        val bellTitles = arrayOf("Понедельник", "Вторник, среда, четверг, суббота", "Пятница")
-        val bellKeys = arrayOf("mon", "mid", "fri")
+        val bellTitles = arrayOf("Понедельник", "Вторник, среда, четверг", "Пятница", "Суббота")
+        val bellKeys = arrayOf("mon", "mid", "fri", "sat")
         for (i in bellKeys.indices) {
             root.addView(label(bellTitles[i], 14f, 0xFFFFFFFF.toInt(), true))
             val f = field(Schedule.bellsText(bellKeys[i]))

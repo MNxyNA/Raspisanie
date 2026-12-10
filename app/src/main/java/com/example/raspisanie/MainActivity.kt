@@ -32,7 +32,6 @@ class MainActivity : Activity() {
 
     private lateinit var list: LinearLayout
     private lateinit var banner: TextView
-    private lateinit var greeting: TextView
     private val tabs = ArrayList<TextView>()
     private var selected = 1
     private var lastShown = -1
@@ -44,7 +43,7 @@ class MainActivity : Activity() {
     private fun label(text: String, size: Float, color: Int, bold: Boolean): TextView {
         val tv = TextView(this)
         tv.text = text
-        tv.textSize = size
+        tv.textSize = size * Look.textScale(this)
         tv.setTextColor(color)
         if (bold) tv.setTypeface(null, Typeface.BOLD)
         return tv
@@ -81,9 +80,6 @@ class MainActivity : Activity() {
         gear.layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
         gear.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
         header.addView(gear)
-        greeting = label("", 13f, 0xB3FFFFFF.toInt(), false)
-        greeting.setPadding(0, 0, 0, dp(2))
-        root.addView(greeting)
         root.addView(header)
 
         banner = label("", 13f, 0xB3FFFFFF.toInt(), false)
@@ -259,20 +255,8 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun updateGreeting() {
-        val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        val hello = when {
-            h < 5 -> "Доброй ночи"
-            h < 12 -> "Доброе утро"
-            h < 18 -> "Добрый день"
-            else -> "Добрый вечер"
-        }
-        greeting.text = hello + ", " + Look.userName(this) + " 👋"
-    }
-
     private fun render() {
         val accent = Look.accent(this)
-        updateGreeting()
         updateBanner()
         val calNow = Calendar.getInstance()
         val nowMin = calNow.get(Calendar.HOUR_OF_DAY) * 60 + calNow.get(Calendar.MINUTE)
@@ -295,8 +279,13 @@ class MainActivity : Activity() {
         }
 
         // Плавное появление карточек — только при смене дня, а не при каждом обновлении.
-        val animate = lastShown != selected
+        val animate = Look.animations(this) && lastShown != selected
         lastShown = selected
+        val dens = Look.density(this)
+        val padV = if (dens == 0) 8 else if (dens == 1) 12 else 16
+        val gap = if (dens == 0) 5 else if (dens == 1) 8 else 11
+        val showIcons = Look.showIcons(this)
+        val showBreaks = Look.showBreaks(this)
 
         list.removeAllViews()
         val date = dateFor(selected)
@@ -317,7 +306,7 @@ class MainActivity : Activity() {
             val card = LinearLayout(this)
             card.orientation = LinearLayout.HORIZONTAL
             card.gravity = Gravity.CENTER_VERTICAL
-            card.setPadding(dp(14), dp(12), dp(14), dp(12))
+            card.setPadding(dp(14), dp(padV), dp(14), dp(padV))
             val glass = resources.getDrawable(Glass.bg(this, th.key), theme)
             if (isCurrent) {
                 val ring = GradientDrawable()
@@ -335,7 +324,7 @@ class MainActivity : Activity() {
             card.foreground = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, mask)
 
             val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            lp.bottomMargin = dp(8)
+            lp.bottomMargin = dp(gap)
             card.layoutParams = lp
             card.setOnClickListener { editHomework(l) }
             card.setOnLongClickListener {
@@ -351,7 +340,7 @@ class MainActivity : Activity() {
             badgeLp.rightMargin = dp(12)
             badge.layoutParams = badgeLp
             badge.addView(label(th.emoji, 24f, 0xFFFFFFFF.toInt(), false))
-            card.addView(badge)
+            if (showIcons) card.addView(badge)
 
             val col = LinearLayout(this)
             col.orientation = LinearLayout.VERTICAL
@@ -422,7 +411,7 @@ class MainActivity : Activity() {
             }
             list.addView(card)
 
-            if (idx + 1 < dayLessons.size) {
+            if (showBreaks && idx + 1 < dayLessons.size) {
                 val nx = dayLessons[idx + 1]
                 val br = label(
                     String.format(

@@ -10,16 +10,20 @@ import android.os.Build
 object Look {
     private val BASE = 0xFF14161A.toInt()
 
+    /** Основной цвет фона: у стиля «AMOLED» он чисто чёрный. */
+    private fun base(context: Context): Int = if (bgStyle(context) == 2) 0xFF000000.toInt() else BASE
+
     fun apply(activity: Activity) {
+        val b = base(activity)
         val w = activity.window
-        w.statusBarColor = BASE
-        w.navigationBarColor = BASE
+        w.statusBarColor = b
+        w.navigationBarColor = b
         if (Build.VERSION.SDK_INT >= 29) {
             // Система сама подмешивает светлую «подложку» под жестовую панель — отключаем.
             w.isNavigationBarContrastEnforced = false
             w.isStatusBarContrastEnforced = false
         }
-        w.setBackgroundDrawable(ColorDrawable(BASE))
+        w.setBackgroundDrawable(ColorDrawable(b))
     }
 
     private fun mix(c1: Int, c2: Int, t: Float): Int {
@@ -29,11 +33,18 @@ object Look {
         return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
     }
 
-    /** Фон окна с лёгким оттенком выбранного цвета акцента. */
-    fun background(context: Context): GradientDrawable = GradientDrawable(
-        GradientDrawable.Orientation.TL_BR,
-        intArrayOf(BASE, mix(0xFF22262E.toInt(), accent(context), 0.16f))
-    )
+    /** Фон окна: 0 — градиент с оттенком акцента, 1 — графит, 2 — чёрный (AMOLED). */
+    fun background(context: Context): GradientDrawable {
+        val b = base(context)
+        return when (bgStyle(context)) {
+            1 -> GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(b, 0xFF22262E.toInt()))
+            2 -> GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(b, b))
+            else -> GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(b, mix(0xFF22262E.toInt(), accent(context), 0.16f))
+            )
+        }
+    }
 
     fun background(): GradientDrawable = GradientDrawable(
         GradientDrawable.Orientation.TL_BR,
@@ -47,7 +58,10 @@ object Look {
         0xFF7FD6B0.toInt(), // мята
         0xFF7DB8FF.toInt(), // небо
         0xFFFF9EC0.toInt(), // роза
-        0xFFB79CFF.toInt()  // сирень
+        0xFFB79CFF.toInt(), // сирень
+        0xFFFF8A75.toInt(), // коралл
+        0xFFC5E86C.toInt(), // лайм
+        0xFF5FD4E0.toInt()  // бирюза
     )
 
     fun accentCount(): Int = ACCENTS.size
@@ -63,7 +77,7 @@ object Look {
 
     fun accent(context: Context): Int = accentAt(accentIndex(context))
 
-    // ---------- размер текста, единый цвет, полоска прогресса, имя ----------
+    // ---------- размер текста, фон, плотность, переключатели ----------
 
     private fun sp(context: Context) = context.getSharedPreferences("state", Context.MODE_PRIVATE)
 
@@ -91,9 +105,35 @@ object Look {
         sp(context).edit().putBoolean("show_progress", v).apply()
     }
 
-    fun userName(context: Context): String = sp(context).getString("name", "Вася") ?: "Вася"
+    /** Стиль фона приложения: 0 — градиент, 1 — графит, 2 — AMOLED. */
+    fun bgStyle(context: Context): Int = sp(context).getInt("bg_style", 0)
 
-    fun setUserName(context: Context, v: String) {
-        sp(context).edit().putString("name", v).apply()
+    fun setBgStyle(context: Context, v: Int) {
+        sp(context).edit().putInt("bg_style", v).apply()
+    }
+
+    /** Плотность карточек уроков: 0 — компактно, 1 — обычно, 2 — просторно. */
+    fun density(context: Context): Int = sp(context).getInt("density", 1)
+
+    fun setDensity(context: Context, v: Int) {
+        sp(context).edit().putInt("density", v).apply()
+    }
+
+    fun showIcons(context: Context): Boolean = sp(context).getBoolean("show_icons", true)
+
+    fun setShowIcons(context: Context, v: Boolean) {
+        sp(context).edit().putBoolean("show_icons", v).apply()
+    }
+
+    fun showBreaks(context: Context): Boolean = sp(context).getBoolean("show_breaks", true)
+
+    fun setShowBreaks(context: Context, v: Boolean) {
+        sp(context).edit().putBoolean("show_breaks", v).apply()
+    }
+
+    fun animations(context: Context): Boolean = sp(context).getBoolean("animations", true)
+
+    fun setAnimations(context: Context, v: Boolean) {
+        sp(context).edit().putBoolean("animations", v).apply()
     }
 }

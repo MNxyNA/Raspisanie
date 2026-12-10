@@ -66,8 +66,10 @@ class SettingsActivity : Activity() {
 
         root.addView(label("Настройки", 26f, 0xFFFFFFFF.toInt(), true))
 
+        // ---------- Виджет ----------
         root.addView(section("ВИДЖЕТ"))
-        root.addView(label("Прозрачность", 14f, 0xFFFFFFFF.toInt(), true))
+        val widgetPanel = panel()
+        widgetPanel.addView(label("Прозрачность", 14f, 0xFFFFFFFF.toInt(), true))
         val glassRow = LinearLayout(this)
         glassRow.orientation = LinearLayout.HORIZONTAL
         val rowLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -89,16 +91,28 @@ class SettingsActivity : Activity() {
             glassChips.add(chip)
             glassRow.addView(chip)
         }
-        root.addView(glassRow)
+        widgetPanel.addView(glassRow)
         val glassHint = label(
             "Стекло — обои хорошо видны, Плотный — текст читается на любых обоях.",
             12f, 0x99FFFFFF.toInt(), false
         )
-        glassHint.setPadding(0, dp(8), 0, 0)
-        root.addView(glassHint)
+        glassHint.setPadding(0, dp(8), 0, dp(14))
+        widgetPanel.addView(glassHint)
+        addChipGroup(
+            widgetPanel, "Размер текста (виджет и приложение)", arrayOf("Мелкий", "Обычный", "Крупный"),
+            { Look.textLevel(this) }, { Look.setTextLevel(this, it) }
+        )
+        addChipGroup(
+            widgetPanel, "Цвет карточек виджета", arrayOf("По предметам", "Единый"),
+            { if (Look.uniform(this)) 1 else 0 }, { Look.setUniform(this, it == 1) }
+        )
+        addSwitch(widgetPanel, "Полоска прогресса дня", { Look.showProgress(this) }, { Look.setShowProgress(this, it) })
+        root.addView(widgetPanel)
 
-        root.addView(section("ОФОРМЛЕНИЕ"))
-        root.addView(label("Цвет акцента", 14f, 0xFFFFFFFF.toInt(), true))
+        // ---------- Оформление приложения ----------
+        root.addView(section("ОФОРМЛЕНИЕ ПРИЛОЖЕНИЯ"))
+        val appPanel = panel()
+        appPanel.addView(label("Цвет акцента", 14f, 0xFFFFFFFF.toInt(), true))
         val accentRow = LinearLayout(this)
         accentRow.orientation = LinearLayout.HORIZONTAL
         val accRowLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -107,47 +121,35 @@ class SettingsActivity : Activity() {
         for (i in 0 until Look.accentCount()) {
             val dot = TextView(this)
             dot.gravity = Gravity.CENTER
-            dot.textSize = 18f
+            dot.textSize = 16f
             dot.setTextColor(0xFF141416.toInt())
-            val dlp = LinearLayout.LayoutParams(dp(44), dp(44))
-            dlp.rightMargin = dp(12)
+            val dlp = LinearLayout.LayoutParams(0, dp(38), 1f)
+            dlp.rightMargin = dp(6)
             dot.layoutParams = dlp
             dot.setOnClickListener {
                 Look.setAccent(this, i)
-                styleAccents()
-                styleChips()
+                ScheduleWidget.refreshAll(this)
+                recreate()
             }
             accentDots.add(dot)
             accentRow.addView(dot)
         }
-        root.addView(accentRow)
-        val accHint = label("Цвет вкладок, подсветки текущего урока и кнопок в приложении.", 12f, 0x99FFFFFF.toInt(), false)
-        accHint.setPadding(0, dp(8), 0, 0)
-        root.addView(accHint)
-
+        appPanel.addView(accentRow)
+        val accHint = label("Цвет вкладок, подсветки текущего урока, кнопок и акцентов в виджете.", 12f, 0x99FFFFFF.toInt(), false)
+        accHint.setPadding(0, dp(8), 0, dp(14))
+        appPanel.addView(accHint)
         addChipGroup(
-            root, "Размер текста в виджете", arrayOf("Мелкий", "Обычный", "Крупный"),
-            { Look.textLevel(this) }, { Look.setTextLevel(this, it) }
+            appPanel, "Фон", arrayOf("Градиент", "Графит", "AMOLED"),
+            { Look.bgStyle(this) }, { Look.setBgStyle(this, it) }, onChange = { recreate() }
         )
         addChipGroup(
-            root, "Цвет карточек виджета", arrayOf("По предметам", "Единый"),
-            { if (Look.uniform(this)) 1 else 0 }, { Look.setUniform(this, it == 1) }
+            appPanel, "Плотность карточек", arrayOf("Компактно", "Обычно", "Просторно"),
+            { Look.density(this) }, { Look.setDensity(this, it) }
         )
-        val progressSwitch = Switch(this)
-        progressSwitch.text = "Полоска прогресса дня"
-        progressSwitch.setTextColor(0xFFFFFFFF.toInt())
-        progressSwitch.textSize = 14f
-        progressSwitch.isChecked = Look.showProgress(this)
-        progressSwitch.setOnCheckedChangeListener { _, checked ->
-            Look.setShowProgress(this, checked)
-            ScheduleWidget.refreshAll(this)
-        }
-        root.addView(progressSwitch)
-
-        root.addView(section("ПРОФИЛЬ"))
-        val nameBtn = button("Имя: " + Look.userName(this) + " (изменить)", false)
-        nameBtn.setOnClickListener { editName() }
-        root.addView(nameBtn)
+        addSwitch(appPanel, "Значки предметов", { Look.showIcons(this) }, { Look.setShowIcons(this, it) })
+        addSwitch(appPanel, "Показывать перемены", { Look.showBreaks(this) }, { Look.setShowBreaks(this, it) })
+        addSwitch(appPanel, "Анимации", { Look.animations(this) }, { Look.setAnimations(this, it) })
+        root.addView(appPanel)
 
         root.addView(section("РАСПИСАНИЕ"))
         val editBtn = button("✏️ Изменить расписание и звонки", true)
@@ -254,7 +256,36 @@ class SettingsActivity : Activity() {
         startActivity(Intent.createChooser(send, "Поделиться расписанием"))
     }
 
-    private fun addChipGroup(root: LinearLayout, title: String, names: Array<String>, get: () -> Int, set: (Int) -> Unit) {
+    private fun panel(): LinearLayout {
+        val p = LinearLayout(this)
+        p.orientation = LinearLayout.VERTICAL
+        p.setPadding(dp(14), dp(14), dp(14), dp(6))
+        val bg = GradientDrawable()
+        bg.cornerRadius = dp(22).toFloat()
+        bg.setColor(0x14FFFFFF)
+        bg.setStroke(dp(1), 0x1FFFFFFF)
+        p.background = bg
+        return p
+    }
+
+    private fun addSwitch(parent: LinearLayout, text: String, get: () -> Boolean, set: (Boolean) -> Unit) {
+        val sw = Switch(this)
+        sw.text = text
+        sw.setTextColor(0xFFFFFFFF.toInt())
+        sw.textSize = 14f
+        sw.isChecked = get()
+        sw.setPadding(0, dp(8), 0, dp(8))
+        sw.setOnCheckedChangeListener { _, checked ->
+            set(checked)
+            ScheduleWidget.refreshAll(this)
+        }
+        parent.addView(sw)
+    }
+
+    private fun addChipGroup(
+        root: LinearLayout, title: String, names: Array<String>,
+        get: () -> Int, set: (Int) -> Unit, onChange: (() -> Unit)? = null
+    ) {
         root.addView(label(title, 14f, 0xFFFFFFFF.toInt(), true))
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
@@ -284,32 +315,13 @@ class SettingsActivity : Activity() {
                 set(i)
                 restyle()
                 ScheduleWidget.refreshAll(this)
+                onChange?.invoke()
             }
             chips.add(chip)
             row.addView(chip)
         }
         restyle()
         root.addView(row)
-    }
-
-    private fun editName() {
-        val box = LinearLayout(this)
-        box.setPadding(dp(20), dp(8), dp(20), 0)
-        val input = EditText(this)
-        input.setText(Look.userName(this))
-        input.inputType = InputType.TYPE_CLASS_TEXT
-        input.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        box.addView(input)
-        AlertDialog.Builder(this)
-            .setTitle("Как к вам обращаться?")
-            .setView(box)
-            .setPositiveButton("Сохранить") { _, _ ->
-                val name = input.text.toString().trim()
-                Look.setUserName(this, if (name.isEmpty()) "Вася" else name)
-                recreate()
-            }
-            .setNegativeButton("Отмена", null)
-            .show()
     }
 
     private fun editEvents() {

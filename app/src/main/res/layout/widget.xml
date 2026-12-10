@@ -249,6 +249,39 @@
                 android:progressBackgroundTint="#22FFFFFF"
                 android:progressTint="#FFB79CFF"
                 android:visibility="gone" />
+            <ProgressBar
+                android:id="@+id/progress_5"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="5dp"
+                android:layout_marginTop="4dp"
+                android:maxHeight="5dp"
+                android:minHeight="5dp"
+                android:progressBackgroundTint="#22FFFFFF"
+                android:progressTint="#FFFF8A75"
+                android:visibility="gone" />
+            <ProgressBar
+                android:id="@+id/progress_6"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="5dp"
+                android:layout_marginTop="4dp"
+                android:maxHeight="5dp"
+                android:minHeight="5dp"
+                android:progressBackgroundTint="#22FFFFFF"
+                android:progressTint="#FFC5E86C"
+                android:visibility="gone" />
+            <ProgressBar
+                android:id="@+id/progress_7"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="5dp"
+                android:layout_marginTop="4dp"
+                android:maxHeight="5dp"
+                android:minHeight="5dp"
+                android:progressBackgroundTint="#22FFFFFF"
+                android:progressTint="#FF5FD4E0"
+                android:visibility="gone" />
         </LinearLayout>
 
         <LinearLayout

@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.raspisanie"
         minSdk = 24
         targetSdk = 34
-        versionCode = 18
-        versionName = "1.9"
+        versionCode = 20
+        versionName = "1.10.1"
     }
 
     signingConfigs {
