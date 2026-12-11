@@ -112,13 +112,6 @@ class MainActivity : Activity() {
         list.orientation = LinearLayout.VERTICAL
         root.addView(list)
 
-        val hint = label(
-            "Нажмите на урок — домашнее задание. Удерживайте — замена урока на эту дату. Свайп влево или вправо — другой день.",
-            12f, 0x99FFFFFF.toInt(), false
-        )
-        hint.setPadding(0, dp(8), 0, 0)
-        root.addView(hint)
-
         scroll.addView(root)
         setContentView(scroll)
         swipe = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
@@ -198,16 +191,6 @@ class MainActivity : Activity() {
         parts.add(names[date.get(Calendar.DAY_OF_WEEK) - 1] + ", " + date.get(Calendar.DAY_OF_MONTH) + " " + months[date.get(Calendar.MONTH)])
         if (Schedule.isOff(date)) parts.add("уроков нет")
 
-        val c = Calendar.getInstance()
-        val dow = c.get(Calendar.DAY_OF_WEEK)
-        val todayIso = if (dow == Calendar.SUNDAY) 7 else dow - 1
-        c.add(Calendar.DAY_OF_YEAR, 1 - todayIso)
-        var total = 0
-        for (i in 0..5) {
-            total += Schedule.lessonsOn(c).size
-            c.add(Calendar.DAY_OF_YEAR, 1)
-        }
-        parts.add("уроков на неделе: " + total)
         val ev = Events.next(this)
         if (ev != null) parts.add("📅 " + ev.title + ": " + Events.daysText(ev.days))
 
@@ -285,7 +268,6 @@ class MainActivity : Activity() {
         val padV = if (dens == 0) 8 else if (dens == 1) 12 else 16
         val gap = if (dens == 0) 5 else if (dens == 1) 8 else 11
         val showIcons = Look.showIcons(this)
-        val showBreaks = Look.showBreaks(this)
 
         list.removeAllViews()
         val date = dateFor(selected)
@@ -410,20 +392,6 @@ class MainActivity : Activity() {
                 card.alpha = targetAlpha
             }
             list.addView(card)
-
-            if (showBreaks && idx + 1 < dayLessons.size) {
-                val nx = dayLessons[idx + 1]
-                val br = label(
-                    String.format(
-                        "перемена %02d:%02d–%02d:%02d · %d мин",
-                        l.end / 60, l.end % 60, nx.start / 60, nx.start % 60, nx.start - l.end
-                    ),
-                    12f, 0x99FFFFFF.toInt(), false
-                )
-                br.gravity = Gravity.CENTER
-                br.setPadding(0, 0, 0, dp(8))
-                list.addView(br)
-            }
         }
     }
 }

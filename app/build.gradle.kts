@@ -11,8 +11,17 @@ android {
         applicationId = "com.example.raspisanie"
         minSdk = 24
         targetSdk = 34
-        versionCode = 20
-        versionName = "1.10.1"
+        versionCode = 21
+        versionName = "1.10.2"
+    }
+
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {

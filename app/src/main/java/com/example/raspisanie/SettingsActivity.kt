@@ -147,7 +147,6 @@ class SettingsActivity : Activity() {
             { Look.density(this) }, { Look.setDensity(this, it) }
         )
         addSwitch(appPanel, "Значки предметов", { Look.showIcons(this) }, { Look.setShowIcons(this, it) })
-        addSwitch(appPanel, "Показывать перемены", { Look.showBreaks(this) }, { Look.setShowBreaks(this, it) })
         addSwitch(appPanel, "Анимации", { Look.animations(this) }, { Look.setAnimations(this, it) })
         root.addView(appPanel)
 
@@ -184,16 +183,6 @@ class SettingsActivity : Activity() {
                 .show()
         }
         root.addView(hwBtn)
-
-        root.addView(section("КАК ПОЛЬЗОВАТЬСЯ"))
-        val help = label(
-            "Виджет: удерживайте палец на пустом месте рабочего стола → «Виджеты» → «Расписание».\n\n" +
-                "Стрелки ‹ › в виджете листают дни, нажатие на дату переключает список уроков и «сегодня».\n\n" +
-                "В приложении нажмите на урок, чтобы записать домашнее задание. У таких уроков в виджете появится значок 📝. " +
-                "Удерживайте урок, чтобы заменить его на конкретную дату.",
-            13f, 0xCCFFFFFF.toInt(), false
-        )
-        root.addView(help)
 
         val back = button("Назад", false)
         val backLp = back.layoutParams as LinearLayout.LayoutParams
