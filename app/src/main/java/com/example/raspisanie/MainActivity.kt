@@ -189,15 +189,6 @@ class MainActivity : Activity() {
         val date = dateFor(selected)
         val parts = ArrayList<String>()
         parts.add(names[date.get(Calendar.DAY_OF_WEEK) - 1] + ", " + date.get(Calendar.DAY_OF_MONTH) + " " + months[date.get(Calendar.MONTH)])
-        if (Schedule.isOff(date)) parts.add("уроков нет")
-
-        val ev = Events.next(this)
-        if (ev != null) parts.add("📅 " + ev.title + ": " + Events.daysText(ev.days))
-
-        val toOff = Schedule.daysToNextOff()
-        if (toOff != null) {
-            parts.add(if (toOff == 0) "сегодня каникулы" else "до каникул: " + toOff + " дн.")
-        }
         val title = parts[0].replaceFirstChar { it.uppercase() }
         val rest = parts.drop(1).joinToString(" · ")
         val sb = SpannableStringBuilder(title)

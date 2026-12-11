@@ -158,16 +158,6 @@ class SettingsActivity : Activity() {
         shareBtn.setOnClickListener { shareSchedule() }
         root.addView(shareBtn)
 
-        root.addView(section("КАНИКУЛЫ И ДНИ БЕЗ УРОКОВ"))
-        val holBtn = button("Указать даты без уроков", false)
-        holBtn.setOnClickListener { editHolidays() }
-        root.addView(holBtn)
-
-        root.addView(section("СОБЫТИЯ И ОТСЧЁТЫ"))
-        val evBtn = button("Добавить события (ОГЭ, контрольные)", false)
-        evBtn.setOnClickListener { editEvents() }
-        root.addView(evBtn)
-
         root.addView(section("ДОМАШНИЕ ЗАДАНИЯ"))
         val hwBtn = button("Очистить все заметки к урокам", false)
         hwBtn.setOnClickListener {
@@ -194,38 +184,6 @@ class SettingsActivity : Activity() {
         setContentView(scroll)
         styleAccents()
         styleChips()
-    }
-
-    private fun editHolidays() {
-        val box = LinearLayout(this)
-        box.setPadding(dp(20), dp(8), dp(20), 0)
-        val input = EditText(this)
-        input.setText(Schedule.holidaysText())
-        input.hint = "25.12.2026-11.01.2027"
-        input.minLines = 4
-        input.gravity = Gravity.TOP
-        input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-        input.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        box.addView(input)
-        AlertDialog.Builder(this)
-            .setTitle("Дни без уроков")
-            .setMessage("Каждая дата или период с новой строки: 31.12.2026 или 25.12.2026-11.01.2027")
-            .setView(box)
-            .setPositiveButton("Сохранить") { _, _ ->
-                val bad = ArrayList<String>()
-                val keep = ArrayList<String>()
-                for (raw in input.text.toString().split("\n")) {
-                    val line = raw.trim()
-                    if (line.isEmpty()) continue
-                    if (Schedule.validHolidayLine(line)) keep.add(line) else bad.add(line)
-                }
-                Schedule.saveHolidays(this, keep.joinToString("\n"))
-                ScheduleWidget.refreshAll(this)
-                val msg = if (bad.isEmpty()) "Сохранено" else "Не понял строки: " + bad.joinToString("; ")
-                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-            }
-            .setNegativeButton("Отмена", null)
-            .show()
     }
 
     private fun shareSchedule() {
@@ -311,38 +269,6 @@ class SettingsActivity : Activity() {
         }
         restyle()
         root.addView(row)
-    }
-
-    private fun editEvents() {
-        val box = LinearLayout(this)
-        box.setPadding(dp(20), dp(8), dp(20), 0)
-        val input = EditText(this)
-        input.setText(Events.text(this))
-        input.hint = "20.05.2027 ОГЭ по математике"
-        input.minLines = 4
-        input.gravity = Gravity.TOP
-        input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-        input.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        box.addView(input)
-        AlertDialog.Builder(this)
-            .setTitle("События")
-            .setMessage("Каждое событие с новой строки: дата и название, например 20.05.2027 ОГЭ по математике")
-            .setView(box)
-            .setPositiveButton("Сохранить") { _, _ ->
-                val bad = ArrayList<String>()
-                val keep = ArrayList<String>()
-                for (raw in input.text.toString().split("\n")) {
-                    val line = raw.trim()
-                    if (line.isEmpty()) continue
-                    if (Events.valid(line)) keep.add(line) else bad.add(line)
-                }
-                Events.save(this, keep.joinToString("\n"))
-                ScheduleWidget.refreshAll(this)
-                val msg = if (bad.isEmpty()) "Сохранено" else "Не понял строки: " + bad.joinToString("; ")
-                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-            }
-            .setNegativeButton("Отмена", null)
-            .show()
     }
 
     private fun styleAccents() {

@@ -261,7 +261,7 @@ class ScheduleWidget : AppWidgetProvider() {
             if (lessons.isEmpty()) {
                 val row = RemoteViews(context.packageName, R.layout.list_row)
                 row.setTextViewText(R.id.lemoji, "🎉")
-                row.setTextViewText(R.id.lname, if (Schedule.isOff(day)) "Каникулы · уроков нет" else "Уроков нет")
+                row.setTextViewText(R.id.lname, "Уроков нет")
                 row.setTextViewText(R.id.ltime, "")
                 row.setViewVisibility(R.id.lbreak, View.GONE)
                 views.addView(R.id.list, row)
@@ -389,7 +389,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 views.setTextViewText(R.id.emoji, "🎉")
                 views.setTextViewText(
                     R.id.title,
-                    if (Schedule.isOff(cal)) "Сегодня каникулы" else if (Schedule.lessonsOn(cal).isEmpty()) "Сегодня уроков нет" else "Уроки закончились"
+                    if (Schedule.lessonsOn(cal).isEmpty()) "Сегодня уроков нет" else "Уроки закончились"
                 )
                 views.setViewVisibility(R.id.room, View.GONE)
                 val dayName = if (next.offset == 1) "Завтра" else DAYS_SHORT[(todayIso + next.offset) % 7]
@@ -434,7 +434,6 @@ class ScheduleWidget : AppWidgetProvider() {
             if (cur == null && !onBreak && next != null && next.offset > 0) {
                 addLabel(context, views, "ДАЛЬШЕ", SOFT)
                 addRow(context, views, "Уроков больше нет", "отдыхай", SOFT)
-                addEvent(context, views, heightDp, 1)
                 return
             }
             val focusOffset = if (cur != null || onBreak) 0 else (next?.offset ?: 0)
@@ -447,7 +446,6 @@ class ScheduleWidget : AppWidgetProvider() {
             if (upcoming.isEmpty()) {
                 addLabel(context, views, "ДАЛЬШЕ", SOFT)
                 addRow(context, views, "Это последний урок", if (focusOffset == 0) "на сегодня" else "в этот день", SOFT)
-                addEvent(context, views, heightDp, 1)
                 return
             }
             val label = when (focusOffset) {
@@ -460,16 +458,6 @@ class ScheduleWidget : AppWidgetProvider() {
                 val t = themeFor(s.l.name)
                 addRow(context, views, t.emoji + " " + t.short, hm(s.l.start) + roomPart(s.l), SOFT)
             }
-            addEvent(context, views, heightDp, minOf(upcoming.size, n))
-        }
-
-        /** Ближайшее событие (ОГЭ, контрольная...), если в панели хватает места. */
-        private fun addEvent(context: Context, views: RemoteViews, heightDp: Int, rowsShown: Int) {
-            val ev = Events.next(context) ?: return
-            val used = 14 + 32 * rowsShown
-            if (heightDp - 84 - used < 46) return
-            addLabel(context, views, "СОБЫТИЕ", SOFT)
-            addRow(context, views, "📅 " + ev.title, Events.daysText(ev.days), SOFT)
         }
 
         private val PROGRESS_IDS = intArrayOf(R.id.progress_0, R.id.progress_1, R.id.progress_2, R.id.progress_3, R.id.progress_4,
