@@ -9,7 +9,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
@@ -513,14 +512,21 @@ class ScheduleWidget : AppWidgetProvider() {
             return ""
         }
 
-        /** Обратный отсчёт: тикает по секундам сам, даже если обновление виджета задержится. */
+        /** Обратный отсчёт в минутах (без секунд); обновляется каждую минуту и на границах уроков. */
         private fun setCountdown(views: RemoteViews, cal: Calendar, now: Int, targetMin: Int, label: String) {
             val secNow = now * 60 + cal.get(Calendar.SECOND)
-            val ms = ((targetMin * 60 - secNow) * 1000L - cal.get(Calendar.MILLISECOND)).coerceAtLeast(0L)
+            val left = (targetMin * 60 - secNow).coerceAtLeast(0)
+            val mins = (left + 59) / 60
             views.setTextViewText(R.id.when_, label)
             views.setViewVisibility(R.id.countdown, View.VISIBLE)
-            views.setChronometerCountDown(R.id.countdown, true)
-            views.setChronometer(R.id.countdown, SystemClock.elapsedRealtime() + ms, null, true)
+            views.setTextViewText(R.id.countdown, minutesText(mins))
+        }
+
+        private fun minutesText(m: Int): String {
+            if (m < 60) return "$m мин"
+            val h = m / 60
+            val r = m % 60
+            return if (r == 0) "$h ч" else "$h ч $r мин"
         }
 
         private fun addLabel(context: Context, views: RemoteViews, text: String, color: Int) {
